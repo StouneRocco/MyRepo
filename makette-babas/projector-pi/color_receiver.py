@@ -7,6 +7,9 @@ C'est cette route que la webapp appelle avec le bouton "Calibrer".
 
 import os
 import threading
+import time
+import functools
+import logging
 import json
 import sys
 from pathlib import Path
@@ -22,6 +25,7 @@ from flask import Flask, jsonify, request, Response
 from room_projection import PLAN, ROOMS, validate_temperatures, render_temperature_canvas, render_calibration_plan, render_projection_info
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'shared'))
 from projection_context import validate_context
+from marker_tracking import MarkerTracker
 from projection_calibration import default_settings, validate_settings, projection_matrix, manual_from_automatic
 
 # ==========================================
@@ -115,17 +119,24 @@ calibration_plan = render_calibration_plan(proj_w, proj_h, (zone_x_debut, y_debu
 # ==========================================
 # 3 bis. SERVEUR FLASK (reçoit l'ordre de la webapp)
 # ==========================================
-state_lock = threading.Lock()
+state_lock = threading.RLock()
 calibration_requested = False  # mis à True par /calibrate, consommé par la boucle principale
 selected_room_id = None
 room_temperatures = {}
+heatmap_enabled = True
+last_render_at = 0.0
+camera_available = False
+tracking_visible = 0
 projection_context = {}
 temperature_version = 0
 rendered_temperature_version = -1
 settings_path = Path(__file__).resolve().parent / '.projection_calibration.json'
 try:
     calibration_settings = validate_settings(json.loads(settings_path.read_text(encoding='utf-8')))
+except FileNotFoundError:
+    calibration_settings = default_settings()
 except (OSError, ValueError):
+    logging.exception('Calibration locale illisible : réglages automatiques par défaut')
     calibration_settings = default_settings()
 automatic_matrix = None
 preview_frame = np.zeros((540, 960, 3), dtype=np.uint8)
@@ -142,7 +153,7 @@ def control_mouse(event, x, y, flags, param):
     """Même manipulation directe que ProjoManuel.py, sur l'image 960 × 540."""
     global control_corner, calibration_settings, temperature_version, settings_revision
     with state_lock:
-        if calibration_settings['mode'] != 'manual':
+        if calibration_settings['mode'] != 'manual' or not calibration_settings['showGuide']:
             control_corner = None
             return
         if event == cv2.EVENT_LBUTTONDOWN:
@@ -194,7 +205,7 @@ def project_room():
 
 @app.post("/project-temperatures")
 def project_temperatures():
-    global room_temperatures, temperature_version, projection_context, selected_room_id
+    global room_temperatures, temperature_version, projection_context, selected_room_id, heatmap_enabled
     try:
         data = request.get_json(silent=True)
         context = {}
@@ -202,14 +213,22 @@ def project_temperatures():
             context = validate_context(data.get('context', {}), {room['code'] for room in ROOMS.values()})
             data = data['temperatures']
         values = validate_temperatures(data)
+        if context.get('metric') == 'presence' and any(value < 0 or int(value) != value for value in values.values()):
+            raise ValueError('Nombre de badgeages invalide.')
+        if context.get('metric') == 'electricity' and any(value < 0 for value in values.values()):
+            raise ValueError('Consommation électrique invalide.')
         payload = request.get_json(silent=True)
         room_id = payload.get('roomId') if isinstance(payload, dict) else None
-        if room_id is not None and room_id not in ROOMS:
+        if room_id is not None and (not isinstance(room_id, str) or room_id not in ROOMS):
             raise ValueError('Salle inconnue.')
+        heatmap = payload.get('heatmap', True) if isinstance(payload, dict) else True
+        if type(heatmap) is not bool:
+            raise ValueError('Option heatmap invalide.')
     except (ValueError, TypeError) as error:
         return jsonify({"error": str(error)}), 400
     with state_lock:
         room_temperatures = values
+        heatmap_enabled = heatmap
         projection_context = context
         if isinstance(payload, dict) and 'roomId' in payload:
             selected_room_id = room_id
@@ -217,7 +236,37 @@ def project_temperatures():
     return jsonify({"status": "ok"})
 
 
+def calibration_revision_guard(fn):
+    @functools.wraps(fn)
+    def guarded():
+        with state_lock:
+            if request.method == 'POST':
+                data = request.get_json(silent=True)
+                if not isinstance(data, dict):
+                    return jsonify(error='Réglages requis.'),400
+                expected = data.get('expectedRevision')
+                if expected is not None and (type(expected) is not int or expected != settings_revision):
+                    return jsonify(error='Calibration modifiée ailleurs. Rouvre le panneau pour récupérer les réglages actuels.'),409
+            return fn()
+    return guarded
+
+
+def save_calibration(settings):
+    temporary = settings_path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(settings), encoding='utf-8')
+    temporary.replace(settings_path)
+
+
+@app.get('/health')
+def health():
+    with state_lock:
+        return jsonify(cameraAvailable=camera_available, mode=calibration_settings['mode'],
+                       automaticReady=automatic_matrix is not None, visibleMarkers=tracking_visible,
+                       renderAgeSeconds=round(time.monotonic()-last_render_at,2) if last_render_at else None)
+
+
 @app.route('/calibration-settings', methods=['GET', 'POST'])
+@calibration_revision_guard
 def calibration_controls():
     global calibration_settings, temperature_version, settings_revision, automatic_settings
     if request.method == 'POST':
@@ -228,6 +277,11 @@ def calibration_controls():
                     settings = manual_from_automatic(automatic_settings, plan_corners, proj_w, proj_h, automatic_matrix) if data['action'] == 'adjust-automatic' else automatic_settings
                 except ValueError as error:
                     return jsonify({'error':str(error)}), 409
+                if data['action'] == 'resume-automatic':
+                    try:
+                        save_calibration(settings)
+                    except OSError:
+                        return jsonify(error='Impossible de sauvegarder le mode automatique.'),500
                 calibration_settings = settings
                 temperature_version += 1
                 settings_revision += 1
@@ -240,10 +294,8 @@ def calibration_controls():
             return jsonify({'error': str(error)}), 400
         with state_lock:
             if data.get('persist', True):
-                temporary = settings_path.with_suffix('.tmp')
                 try:
-                    temporary.write_text(json.dumps(settings), encoding='utf-8')
-                    temporary.replace(settings_path)
+                    save_calibration(settings)
                 except OSError:
                     return jsonify({'error': 'Impossible de sauvegarder la calibration.'}), 500
             calibration_settings = settings
@@ -281,12 +333,13 @@ H_cam_vers_proj = None
 
 # Mémoire des positions et de la dernière image projetée
 last_corners = {ID_HAUT_GAUCHE: None, ID_HAUT_DROITE: None, ID_BAS_GAUCHE: None, ID_BAS_DROITE: None}
+tracker = MarkerTracker((ID_HAUT_GAUCHE, ID_HAUT_DROITE, ID_BAS_DROITE, ID_BAS_GAUCHE), alpha=0.15)
 last_projector_output = np.zeros((proj_h, proj_w, 3), dtype=np.uint8)
-ALPHA = 0.15
 
 while True:
     with state_lock:
         values = room_temperatures
+        colors = heatmap_enabled
         version = temperature_version
         selected = selected_room_id
         settings = calibration_settings
@@ -294,19 +347,24 @@ while True:
     if version != rendered_temperature_version:
         canvas = render_temperature_canvas(
             proj_w, proj_h,
-            (zone_x_debut, y_debut, largeur_zone, hauteur_zone), values, selected, settings['showGuide'],
+            (zone_x_debut, y_debut, largeur_zone, hauteur_zone), values if colors else {}, selected, settings['showGuide'], context,
         )
         render_projection_info(canvas, values, selected, context)
         rendered_temperature_version = version
     ret, frame = cap.read()
+    with state_lock:
+        camera_available = bool(ret)
     if not ret:
         frame = np.zeros((proj_h, proj_w, 3), dtype=np.uint8)
         cv2.putText(frame, 'CAMERA INDISPONIBLE - MODE MANUEL POSSIBLE', (30, 160), cv2.FONT_HERSHEY_SIMPLEX, .8, (0, 165, 255), 2)
     else:
         frame = cv2.undistort(frame, mtx, dist)
 
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    corners, ids, rejected = detector.detectMarkers(gray)
+    if settings['mode'] == 'manual':
+        corners, ids = [], None
+    else:
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        corners, ids, rejected = detector.detectMarkers(gray)
 
     if ids is not None:
         cv2.aruco.drawDetectedMarkers(frame, corners, ids)
@@ -343,15 +401,13 @@ while True:
 
     elif ETAT == "TRACKING":
         cv2.putText(frame, "TRACKING (GEOMETRIE PROJECTEUR)", (50, 50), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
-        if ids is not None:
-            for i, marker_id in enumerate(ids.flatten()):
-                if marker_id in last_corners:
-                    raw = corners[i][0]
-                    previous = last_corners[marker_id]
-                    last_corners[marker_id] = raw if previous is None else ALPHA * raw + (1.0 - ALPHA) * previous
-
+        observations = {} if ids is None else {int(marker): corners[i][0] for i, marker in enumerate(ids.flatten())}
+        pose = tracker.update(observations, time.monotonic())
         physical_ids = (ID_HAUT_GAUCHE, ID_HAUT_DROITE, ID_BAS_DROITE, ID_BAS_GAUCHE)
-        if all(last_corners[marker_id] is not None for marker_id in physical_ids):
+        with state_lock:
+            tracking_visible = sum(marker in observations for marker in physical_ids)
+        if pose is not None:
+            last_corners = pose
             centers = np.float32([np.mean(last_corners[marker_id], axis=0) for marker_id in physical_ids])
             for center in centers:
                 cv2.circle(frame, tuple(np.int32(center)), 5, (0, 255, 0), -1)
@@ -368,14 +424,13 @@ while True:
             matrix = projection_matrix(settings, proj_w, proj_h, automatic_matrix)
             projector_output = cv2.warpPerspective(canvas, matrix, (proj_w, proj_h)) if matrix is not None else last_projector_output
 
-        if last_corners[ID_HAUT_GAUCHE] is not None and last_corners[ID_BAS_DROITE] is not None:
-            visible_ids = set() if ids is None else set(ids.flatten())
-            if ID_HAUT_GAUCHE not in visible_ids or ID_BAS_DROITE not in visible_ids:
-                cv2.putText(frame, "SIGNAL PERDU - MAINTIEN DERNIERE POSE", (50, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 165, 255), 2)
+        if pose is None:
+            cv2.putText(frame, "SIGNAL PERDU - MAINTIEN DERNIERE POSE", (50, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 165, 255), 2)
 
     cv2.imshow('Interface PC', frame)
     cv2.imshow('Projecteur', projector_output)
     with state_lock:
+        last_render_at = time.monotonic()
         preview_frame = cv2.resize(projector_output, (960, 540))
         control_image = preview_frame.copy()
     if settings['mode'] == 'manual' and settings['showGuide']:
@@ -394,9 +449,11 @@ while True:
         with state_lock:
             # Recalibrer bascule sur l'automatique mais conserve les ajustements.
             calibration_settings = automatic_settings
+            temperature_version += 1
             settings_revision += 1
             automatic_matrix = None
         ETAT = "CALIBRATION"
+        tracker.reset()
         last_corners = {ID_HAUT_GAUCHE: None, ID_HAUT_DROITE: None, ID_BAS_GAUCHE: None, ID_BAS_DROITE: None}
         last_projector_output = np.zeros((proj_h, proj_w, 3), dtype=np.uint8)
         print("Relance de la calibration...")

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createCalibrationSender } from './calibrationSender';
 
-const corners = () => [[0, 0], [1, 0], [1, 1], [0, 1]];
 const labels = ['Haut gauche', 'Haut droit', 'Bas droit', 'Bas gauche'];
 function controls(data) {
   return {mode:data.mode, corners:data.corners, showGuide:data.showGuide,
@@ -9,21 +8,26 @@ function controls(data) {
     ...(data.initialCorners ? {initialCorners:data.initialCorners} : {})};
 }
 
-export default function ProjectionCalibration({ request, onSuccess, token }) {
+export default function ProjectionCalibration({ request, onSuccess, token, disabled=false }) {
   const [open, setOpen] = useState(false), [settings, setSettings] = useState(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [ready, setReady] = useState(false);
   const [preview, setPreview] = useState(null), [previewError, setPreviewError] = useState('');
   const liveSettings = useRef(settings); liveSettings.current = settings;
-  const planCorners = useRef(corners()), confirmed = useRef(0), serverRevision = useRef(-1);
+  const busyRef=useRef(busy);busyRef.current=busy;
+  const serverRevision = useRef(-1);
   const svg = useRef(null), trigger = useRef(null), closeButton = useRef(null), dragging = useRef(null);
   const requestRef = useRef(request), sender = useRef(null), timer = useRef(null), revision = useRef(0), draft = useRef(null);
   requestRef.current = request;
-  if (!sender.current) sender.current = createCalibrationSender(value => requestRef.current('calibration-settings', value));
+  if (!sender.current) sender.current = createCalibrationSender(async value => {
+    const data=await requestRef.current('calibration-settings', {...value, expectedRevision:serverRevision.current});
+    serverRevision.current=data.settingsRevision;
+    return data;
+  });
   useEffect(() => () => { clearTimeout(timer.current); revision.current++; }, []);
   useEffect(() => {
     if (!open) return;
-    let active = true, refresh, objectUrl;
+    let active = true, refresh, objectUrl, lastSettings=0;
     const controller = new AbortController();
     async function update() {
       try {
@@ -32,6 +36,10 @@ export default function ProjectionCalibration({ request, onSuccess, token }) {
         const blob = await response.blob();
         if (!active) return;
         const previousUrl = objectUrl;
+        if(liveSettings.current?.mode==='automatic'&&Date.now()-lastSettings>2000){
+          lastSettings=Date.now();
+          requestRef.current('calibration-settings').then(data=>{if(active)setReady(data.automaticReady);}).catch(()=>{});
+        }
         objectUrl = URL.createObjectURL(blob); setPreview(objectUrl); setPreviewError('');
         if (previousUrl) URL.revokeObjectURL(previousUrl);
       } catch (err) { if (active) setPreviewError(err.message); }
@@ -43,7 +51,6 @@ export default function ProjectionCalibration({ request, onSuccess, token }) {
   function transmitLive(next, version) {
     sender.current({...next, persist:false}).then(data => {
       if (revision.current !== version) return;
-      confirmed.current = version;
       serverRevision.current = data.settingsRevision ?? -1;
       setReady(data.automaticReady); setError(''); setNotice('Projection mise à jour en direct.'); onSuccess();
     }).catch(err => { if (revision.current === version) { setError(err.message); setNotice(''); } });
@@ -63,20 +70,24 @@ export default function ProjectionCalibration({ request, onSuccess, token }) {
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
   }, [open]);
-  function close() {
-    if (timer.current !== null && draft.current) {
-      clearTimeout(timer.current); timer.current = null; transmitLive(draft.current, revision.current);
-    }
-    setOpen(false); trigger.current?.focus();
+  async function close() {
+    if(busyRef.current)return;
+    if (!liveSettings.current) {setOpen(false); return;}
+    setBusy(true); setError(''); clearTimeout(timer.current); timer.current=null; revision.current++;
+    try {
+      const next={...(draft.current||liveSettings.current),showGuide:false};
+      const data=await sender.current({...next,persist:false});
+      setSettings(controls(data));draft.current=null;
+      setOpen(false);trigger.current?.focus();onSuccess();
+    } catch(err) {setError(err.message);}
+    finally {setBusy(false);}
   }
   async function show() {
     setOpen(true); setBusy(true); setSettings(null); setError(''); setNotice('');
     try {
       const data = await request('calibration-settings');
       draft.current = null;
-      planCorners.current = data.planCorners || corners();
       serverRevision.current = data.settingsRevision ?? -1;
-      confirmed.current = revision.current;
       const next = controls(data);
       setSettings(next);
       if (next.mode === 'manual') edit({ ...next, showGuide: true });
@@ -95,7 +106,7 @@ export default function ProjectionCalibration({ request, onSuccess, token }) {
     try {
       const data = await sender.current({action:settings.mode==='manual'?'resume-automatic':'adjust-automatic'});
       const next = controls(data);
-      draft.current=next; setSettings(next); confirmed.current=revision.current;
+      draft.current=next; setSettings(next);
       setReady(data.automaticReady);
       setNotice(next.mode==='manual'?'Alignement automatique figé : ajuste uniquement les coins du plan.':'Tracking automatique repris.');
     } catch(err) {setError(err.message);}
@@ -108,7 +119,7 @@ export default function ProjectionCalibration({ request, onSuccess, token }) {
     try {
       const data = await sender.current({...next, persist:true});
       serverRevision.current = data.settingsRevision ?? -1;
-      confirmed.current = revision.current; draft.current = next;
+      draft.current = next;
       setSettings(next); setReady(data.automaticReady);
       if (automatic) { await request('calibrate', {}); setReady(false); }
       setNotice(automatic ? 'Calibration automatique lancée. Ferme le panneau une fois les repères détectés.' : 'Calibration enregistrée : seules les couleurs des salles sont projetées.');
@@ -125,7 +136,7 @@ export default function ProjectionCalibration({ request, onSuccess, token }) {
       ? [Math.max(-.5, Math.min(1.5, point.x)), Math.max(-.5, Math.min(1.5, point.y))] : p) });
   }
   return <>
-    <button ref={trigger} className="secondary" onClick={show}>Calibration</button>
+    <button disabled={disabled} ref={trigger} className="secondary" onClick={show}>Calibration</button>
     {open && <div className="calibration-backdrop" onClick={event => { if (event.target === event.currentTarget) close(); }}>
       <section className="calibration-panel" role="dialog" aria-modal="true" aria-labelledby="calibration-title"
         onKeyDown={event => {
@@ -135,7 +146,7 @@ export default function ProjectionCalibration({ request, onSuccess, token }) {
           if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         }}>
-        <div className="calibration-heading"><h2 id="calibration-title">Alignement de la projection</h2><button ref={closeButton} className="secondary" onClick={close} aria-label="Fermer la calibration">×</button></div>
+        <div className="calibration-heading"><h2 id="calibration-title">Alignement de la projection</h2><button ref={closeButton} disabled={busy} className="secondary" onClick={close} aria-label="Fermer la calibration">×</button></div>
         {busy && !settings && <p>Chargement des réglages…</p>}
         {settings && <>
           <button className="secondary" disabled={busy} onClick={changeMode}>{settings.mode==='manual'?'Revenir au tracking automatique':'Ajuster manuellement le plan calibré'}</button>

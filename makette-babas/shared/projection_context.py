@@ -6,6 +6,13 @@ import math
 def validate_context(data, codes):
     if not isinstance(data, dict):
         raise ValueError('Contexte de projection invalide.')
+    metric = data.get('metric', 'temperatures')
+    maximum = data.get('scaleMax', 0)
+    available = data.get('dataAvailable', True)
+    if metric not in ('temperatures', 'presence', 'electricity') or type(available) is not bool:
+        raise ValueError('Donnée projetée invalide.')
+    if isinstance(maximum, bool) or not isinstance(maximum, (int, float)) or not math.isfinite(maximum) or maximum < 0:
+        raise ValueError('Échelle de présence invalide.')
     day = data.get('day', '')
     if day:
         datetime.date.fromisoformat(day)
@@ -25,5 +32,8 @@ def validate_context(data, codes):
         if key not in ('min', 'mean', 'max') or (value is not None and
                 (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value))):
             raise ValueError('Statistiques invalides.')
-    return {'day': day, 'minute': minute, 'estimated': estimated,
-            'roomCode': room, 'roomStats': stats}
+    result = {'day': day, 'minute': minute, 'estimated': estimated,
+              'roomCode': room, 'roomStats': stats}
+    if metric == 'presence' or 'metric' in data:
+        result.update(metric=metric, scaleMax=maximum, dataAvailable=available)
+    return result

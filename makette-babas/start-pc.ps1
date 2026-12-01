@@ -1,5 +1,6 @@
-param(
+﻿param(
     [switch]$Projector,
+    [switch]$Update,
     [int]$CameraIndex = 0,
     [int]$ProjectorX = 1920,
     [int]$ProjectorY = 0
@@ -7,39 +8,67 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 if (-not $env:MONGO_DB) { $env:MONGO_DB = 'calibration_app_pc' }
-$tlsDirectory = Join-Path $PSScriptRoot 'backend/.tls'
-$tlsCertificate = Join-Path $tlsDirectory 'server-cert.pem'
-$tlsKey = Join-Path $tlsDirectory 'server-key.pem'
-if (-not $env:TLS_CERT_FILE -and (Test-Path -LiteralPath $tlsCertificate) -and (Test-Path -LiteralPath $tlsKey)) {
-    $env:TLS_CERT_FILE = $tlsCertificate
-    $env:TLS_KEY_FILE = $tlsKey
-    $env:TLS_CA_FILE = Join-Path $tlsDirectory 'maquette-ca.crt'
-    $tlsConfig = Get-Content -LiteralPath (Join-Path $tlsDirectory 'config.json') -Raw | ConvertFrom-Json
-    $env:TLS_PUBLIC_HOST = $tlsConfig.hostAddress
-}
 $python = Join-Path $PSScriptRoot 'backend/.venv/Scripts/python.exe'
-if (-not (Test-Path $python)) { throw 'Installe les dépendances indiquées dans README.md avant le lancement.' }
-$ErrorActionPreference = 'Continue'
-& $python -c 'from pymongo import MongoClient; MongoClient(serverSelectionTimeoutMS=2000).admin.command(chr(112)+chr(105)+chr(110)+chr(103))' 2>$null
-$mongoAvailable = $LASTEXITCODE -eq 0
-$ErrorActionPreference = 'Stop'
-if (-not $mongoAvailable) {
+if (-not (Test-Path -LiteralPath $python)) { throw 'Installe les dépendances indiquées dans README.md avant le lancement.' }
+if (Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue) {
+    throw 'Le port 5000 est déjà utilisé. Arrête le serveur actuel avec Ctrl+C avant de relancer.'
+}
+Write-Host "Dossier lancé : $PSScriptRoot"
+& git rev-parse --short HEAD
+function Test-MongoReady {
+    $previousPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $python backend/healthcheck.py 2>$null
+        return $LASTEXITCODE -eq 0
+    } finally { $ErrorActionPreference = $previousPreference }
+}
+if (-not (Test-MongoReady)) {
+    if ($env:MONGO_URI -and $env:MONGO_URI -ne 'mongodb://127.0.0.1:27017') {
+        throw 'Le serveur défini dans MONGO_URI est indisponible.'
+    }
+    if (Get-NetTCPConnection -LocalPort 27017 -State Listen -ErrorAction SilentlyContinue) {
+        throw 'Le port 27017 est déjà occupé mais MongoDB ne répond pas au contrôle. Vérifie le service Windows et MONGO_URI ; Docker ne sera pas lancé sur ce port.'
+    }
     docker compose up -d mongo
     if ($LASTEXITCODE -ne 0) { throw 'MongoDB ne démarre pas. Vérifie Docker Desktop et le port 27017.' }
+    $mongoDeadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-MongoReady)) {
+        if ((Get-Date) -gt $mongoDeadline) { throw 'MongoDB reste indisponible après 30 secondes.' }
+        Start-Sleep -Milliseconds 500
+    }
+} else { Write-Host 'MongoDB existant disponible : réutilisation sans lancer Docker.' }
+Push-Location frontend
+try {
+    if ($Update -or -not (Test-Path -LiteralPath node_modules)) {
+        npm.cmd ci
+        if ($LASTEXITCODE -ne 0) { throw 'Installation npm échouée.' }
+    }
+    # Toujours reconstruire pour ne jamais servir une ancienne interface après un pull.
+    npm.cmd run build
+    if ($LASTEXITCODE -ne 0) { throw 'La construction du frontend a échoué.' }
+} finally { Pop-Location }
+$projectorProcess = $null
+try {
+    if ($Projector) {
+        if (Get-NetTCPConnection -LocalPort 5001 -State Listen -ErrorAction SilentlyContinue) {
+            Write-Host 'Un récepteur utilise déjà le port 5001 ; il est conservé. Redémarre-le séparément après une mise à jour.'
+        } else {
+            $env:CAMERA_INDEX = "$CameraIndex"
+            $env:PROJECTOR_X = "$ProjectorX"
+            $env:PROJECTOR_Y = "$ProjectorY"
+            $logDirectory = Join-Path $PSScriptRoot '.runtime'
+            New-Item -ItemType Directory -Force -Path $logDirectory | Out-Null
+            $projectorProcess = Start-Process -FilePath $python -ArgumentList '-u','projector-pi/color_receiver.py' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'projector.log') -RedirectStandardError (Join-Path $logDirectory 'projector-error.log')
+            Write-Host "Journaux du projecteur : $logDirectory"
+        }
+    }
+    & $python -u backend/app.py
+    if ($LASTEXITCODE -ne 0) { throw 'Le serveur web a terminé en erreur. Consulte le message ci-dessus.' }
+} finally {
+    if ($projectorProcess -and -not $projectorProcess.HasExited) {
+        # Seuls le processus créé ici et ses enfants sont arrêtés.
+        Get-CimInstance Win32_Process -Filter "ParentProcessId = $($projectorProcess.Id)" | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
+        Stop-Process -Id $projectorProcess.Id -ErrorAction SilentlyContinue
+    }
 }
-if (-not (Test-Path 'frontend/dist/index.html')) {
-    Push-Location frontend
-    try { npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'La construction du frontend a échoué.' } }
-    finally { Pop-Location }
-}
-if ($Projector) {
-    $env:CAMERA_INDEX = "$CameraIndex"
-    $env:PROJECTOR_X = "$ProjectorX"
-    $env:PROJECTOR_Y = "$ProjectorY"
-    Start-Process -FilePath $python -ArgumentList 'projector-pi/color_receiver.py' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
-}
-if ($env:TLS_CERT_FILE) {
-    Write-Host "Application : https://$($env:TLS_PUBLIC_HOST):5000 (Ctrl+C pour arrêter)"
-    Write-Host "Installation du certificat sur tablette : http://$($env:TLS_PUBLIC_HOST):5080/"
-} else { Write-Host 'Application : http://localhost:5000 (Ctrl+C pour arrêter le serveur web)' }
-& $python backend/app.py

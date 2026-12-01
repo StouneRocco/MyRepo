@@ -11,7 +11,7 @@ export default function AppDisplay(){
     document.addEventListener('fullscreenchange',change);
     return()=>{window.removeEventListener('beforeinstallprompt',install);window.removeEventListener('appinstalled',installed);document.removeEventListener('fullscreenchange',change);};
   },[]);
-  async function install(){await prompt.prompt();await prompt.userChoice;setPrompt(null);}
+  async function install(){try{setError('');await prompt.prompt();await prompt.userChoice;setPrompt(null);}catch{setError('Installation indisponible. Ouvre cette adresse HTTPS dans Chrome puis utilise son menu Installer l’application.');}}
   async function toggle(){
     try{setError('');if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
     catch{setError('Le navigateur ne permet pas le plein écran ici.');}

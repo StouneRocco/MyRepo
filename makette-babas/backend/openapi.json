@@ -1,160 +1,84 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "API Maquette Babas",
+    "title": "Maquette ESEO — API locale",
     "version": "1.0.0",
-    "description": "Documentation de l'API de l'application de calibration, de projection, de consultation des températures et de synchronisation des vues."
+    "description": "API de consultation des températures et des badgeages, de synchronisation des appareils et de calibration/projection. Se connecter avec POST /api/login, puis utiliser le jeton JWT avec Authorize. Les POST protégés nécessitent un rôle operator ou admin."
   },
   "servers": [
     {
       "url": "/",
-      "description": "Serveur Flask de l'application"
+      "description": "Serveur actuel, HTTP ou HTTPS"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
     }
   ],
   "tags": [
     {
-      "name": "Authentification",
-      "description": "Création de compte et connexion"
-    },
-    {
-      "name": "Calibration et projection",
-      "description": "Commandes envoyées au récepteur de projection"
+      "name": "Connexion",
+      "description": "Connexion et création de comptes."
     },
     {
       "name": "Températures",
-      "description": "Consultation des mesures de température"
+      "description": "Mesures par salle, jours disponibles et séries de cinq minutes."
     },
     {
-      "name": "Plans et journées",
-      "description": "Données des plans et journées disponibles"
-    },
-    {
-      "name": "Badgeages",
-      "description": "Données de badgeage"
+      "name": "Présences",
+      "description": "Comptage des badgeages : passages enregistrés, pas personnes présentes."
     },
     {
       "name": "Vue partagée",
-      "description": "État de l'interface partagé entre appareils"
+      "description": "Mode, date, heure et sélection communs à tous les appareils ; projection physique N3."
+    },
+    {
+      "name": "Calibration et projection",
+      "description": "Calibration caméra/projecteur et aperçu. Les commandes manuelles historiques sont ignorées quand le pilote partagé est actif."
+    },
+    {
+      "name": "Électricité",
+      "description": "Consommation électrique horaire issue de la base SQLite BOS (lecture seule)."
+    },
+    {
+      "name": "Prédictions",
+      "description": "Estimations par modèles préentraînés : valeurs estimées, non mesurées."
+    },
+    {
+      "name": "Documentation"
     }
   ],
-  "components": {
-    "securitySchemes": {
-      "BearerAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT",
-        "description": "Jeton retourné par /api/login ou /api/register. Durée de validité : 12 heures."
-      }
-    },
-    "schemas": {
-      "Credentials": {
-        "type": "object",
-        "required": [
-          "username",
-          "password"
-        ],
-        "properties": {
-          "username": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 32,
-            "example": "utilisateur"
-          },
-          "password": {
-            "type": "string",
-            "minLength": 8,
-            "format": "password",
-            "example": "motdepasse123"
-          }
-        }
-      },
-      "AuthResponse": {
-        "type": "object",
-        "properties": {
-          "token": {
-            "type": "string"
-          },
-          "username": {
-            "type": "string"
-          }
-        }
-      },
-      "Error": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "string"
-          }
-        }
-      },
-      "StatusResponse": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "example": "ok"
-          }
-        }
-      },
-      "Temperatures": {
-        "type": "object",
-        "additionalProperties": {
-          "type": "number"
-        },
-        "example": {
-          "N301": 21.5,
-          "N302": 22.1
-        }
-      },
-      "RoomProjection": {
-        "type": "object",
-        "required": [
-          "roomId"
-        ],
-        "properties": {
-          "roomId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Identifiant de salle ou null pour la vue globale"
-          }
-        }
-      }
-    }
-  },
   "paths": {
-    "/api/register": {
-      "post": {
+    "/api/config": {
+      "get": {
         "tags": [
-          "Authentification"
+          "Connexion"
         ],
-        "summary": "Créer un compte",
-        "description": "Le nom d'utilisateur doit contenir de 3 à 32 caractères et le mot de passe au moins 8 caractères.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Credentials"
-              }
-            }
-          }
-        },
+        "operationId": "getConfig",
+        "summary": "État de l'ouverture des inscriptions",
+        "security": [],
         "responses": {
-          "201": {
-            "description": "Compte créé",
+          "200": {
+            "description": "Configuration publique",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "type": "object",
+                  "required": [
+                    "registrationOpen"
+                  ],
+                  "properties": {
+                    "registrationOpen": {
+                      "type": "boolean"
+                    }
+                  }
                 }
               }
             }
           },
-          "400": {
-            "description": "Identifiants invalides"
-          },
-          "409": {
-            "description": "Nom d'utilisateur déjà utilisé"
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }
@@ -162,18 +86,14 @@
     "/api/login": {
       "post": {
         "tags": [
-          "Authentification"
+          "Connexion"
         ],
-        "summary": "Se connecter",
+        "operationId": "login",
+        "summary": "Se connecter et recevoir un jeton JWT",
+        "security": [],
+        "description": "Jeton valable 12 heures. Dans Swagger, une connexion réussie applique automatiquement le jeton. Les mots de passe et le jeton ne sont pas conservés après rechargement de cette page.",
         "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Credentials"
-              }
-            }
-          }
+          "$ref": "#/components/requestBodies/Credentials"
         },
         "responses": {
           "200": {
@@ -181,224 +101,167 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "$ref": "#/components/schemas/Session"
                 }
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
           "401": {
-            "description": "Identifiants incorrects"
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }
     },
-    "/api/calibrate": {
+    "/api/register": {
       "post": {
         "tags": [
-          "Calibration et projection"
+          "Connexion"
         ],
-        "summary": "Lancer la calibration",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
+        "operationId": "register",
+        "summary": "Créer un compte si les inscriptions sont ouvertes",
+        "security": [],
+        "description": "Le premier compte devient operator. Les comptes suivants sont viewer. Les inscriptions sont fermées après le premier compte sauf configuration ALLOW_REGISTRATION.",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Credentials"
+        },
         "responses": {
-          "200": {
-            "description": "Calibration demandée",
+          "201": {
+            "description": "Compte créé",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StatusResponse"
+                  "$ref": "#/components/schemas/Session"
                 }
               }
             }
           },
-          "401": {
-            "description": "Authentification requise"
-          },
-          "502": {
-            "description": "Récepteur de projection indisponible"
-          }
-        }
-      }
-    },
-    "/api/project-room": {
-      "post": {
-        "tags": [
-          "Calibration et projection"
-        ],
-        "summary": "Projeter une salle",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoomProjection"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Commande prise en compte"
-          },
           "400": {
-            "description": "Salle inconnue ou manquante"
+            "$ref": "#/components/responses/Invalid"
           },
-          "401": {
-            "description": "Authentification requise"
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
-          "502": {
-            "description": "Projection indisponible"
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }
     },
-    "/api/calibration-settings": {
+    "/api/plans": {
       "get": {
         "tags": [
-          "Calibration et projection"
+          "Températures"
         ],
-        "summary": "Lire les réglages de calibration",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
+        "operationId": "getPlans",
+        "summary": "Catalogue des plans N3/N4 et des salles",
         "responses": {
           "200": {
-            "description": "Réglages de calibration"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Calibration et projection"
-        ],
-        "summary": "Mettre à jour les réglages de calibration",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Réglages transmis"
-          },
-          "400": {
-            "description": "Corps JSON invalide"
-          },
-          "401": {
-            "description": "Authentification requise"
-          },
-          "502": {
-            "description": "Réglages indisponibles"
-          }
-        }
-      }
-    },
-    "/api/projection-preview": {
-      "get": {
-        "tags": [
-          "Calibration et projection"
-        ],
-        "summary": "Récupérer l'aperçu du projecteur",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Image JPEG",
+            "description": "Plans",
             "content": {
-              "image/jpeg": {
+              "application/json": {
                 "schema": {
-                  "type": "string",
-                  "format": "binary"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Plan"
+                  }
                 }
               }
             }
           },
           "401": {
-            "description": "Authentification requise"
-          },
-          "502": {
-            "description": "Aperçu indisponible"
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
     },
-    "/api/project-temperatures": {
-      "post": {
+    "/api/days/{floor}": {
+      "get": {
         "tags": [
-          "Calibration et projection"
+          "Températures"
         ],
-        "summary": "Envoyer les températures au projecteur",
-        "security": [
+        "operationId": "getTemperatureDays",
+        "summary": "Journées avec mesures pour un étage",
+        "parameters": [
           {
-            "BearerAuth": []
+            "$ref": "#/components/parameters/Floor"
           }
         ],
-        "description": "Accepte un objet code de salle → température, ou un objet contenant temperatures et un contexte facultatif.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/Temperatures"
-                  },
-                  {
-                    "type": "object",
-                    "required": [
-                      "temperatures"
-                    ],
-                    "properties": {
-                      "temperatures": {
-                        "$ref": "#/components/schemas/Temperatures"
-                      },
-                      "context": {
-                        "type": "object",
-                        "additionalProperties": true
-                      }
-                    }
-                  }
-                ]
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
-            "description": "Valeurs transmises"
-          },
-          "400": {
-            "description": "Données invalides"
+            "description": "Dates locales triées, Europe/Paris",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Days"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Authentification requise"
+            "$ref": "#/components/responses/Unauthorized"
           },
-          "502": {
-            "description": "Transmission impossible"
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/day/{floor}/{day}": {
+      "get": {
+        "tags": [
+          "Températures"
+        ],
+        "operationId": "getTemperatureDay",
+        "summary": "Séries thermiques d'une journée",
+        "description": "288 créneaux de cinq minutes par identifiant de salle. Null indique une absence de valeur. Les séries interpolées et leurs marqueurs sont distincts des mesures d'origine. Une journée sans mesure peut renvoyer des séries entièrement nulles.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Floor"
+          },
+          {
+            "$ref": "#/components/parameters/Day"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trame journalière",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemperatureDay"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }
@@ -408,15 +271,11 @@
         "tags": [
           "Températures"
         ],
-        "summary": "Obtenir la plage temporelle disponible",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
+        "operationId": "getTemperatureRange",
+        "summary": "Première et dernière dates de mesure de la base",
         "responses": {
           "200": {
-            "description": "Première et dernière mesures",
+            "description": "Bornes UTC, null si base vide",
             "content": {
               "application/json": {
                 "schema": {
@@ -438,7 +297,10 @@
             }
           },
           "401": {
-            "description": "Authentification requise"
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }
@@ -448,136 +310,40 @@
         "tags": [
           "Températures"
         ],
-        "summary": "Obtenir les températures proches d'un instant",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
+        "operationId": "getTemperaturesAt",
+        "summary": "Mesure la plus proche d'un instant, par code de salle",
+        "description": "Recherche dans une fenêtre de ±10 minutes. Les salles sans mesure dans cette fenêtre sont absentes du dictionnaire.",
         "parameters": [
           {
             "name": "timestamp",
             "in": "query",
             "required": true,
-            "description": "Instant ISO 8601 avec fuseau horaire. Les mesures sont recherchées dans une fenêtre de ±10 minutes.",
             "schema": {
               "type": "string",
-              "format": "date-time",
-              "example": "2026-10-21T08:00:00Z"
-            }
+              "format": "date-time"
+            },
+            "example": "2026-05-15T12:00:00+02:00"
           }
         ],
         "responses": {
           "200": {
-            "description": "Température par code de salle",
+            "description": "Code de salle → température en °C",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Temperatures"
+                  "$ref": "#/components/schemas/RoomValues"
                 }
               }
             }
           },
           "400": {
-            "description": "Timestamp invalide"
+            "$ref": "#/components/responses/Invalid"
           },
           "401": {
-            "description": "Authentification requise"
-          }
-        }
-      }
-    },
-    "/api/plans": {
-      "get": {
-        "tags": [
-          "Plans et journées"
-        ],
-        "summary": "Lister les plans disponibles",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Plans disponibles"
+            "$ref": "#/components/responses/Unauthorized"
           },
-          "401": {
-            "description": "Authentification requise"
-          }
-        }
-      }
-    },
-    "/api/days/{floor}": {
-      "get": {
-        "tags": [
-          "Plans et journées"
-        ],
-        "summary": "Lister les journées disponibles pour un étage",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "floor",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "example": 3
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Journées disponibles"
-          },
-          "401": {
-            "description": "Authentification requise"
-          }
-        }
-      }
-    },
-    "/api/day/{floor}/{day}": {
-      "get": {
-        "tags": [
-          "Plans et journées"
-        ],
-        "summary": "Lire les données d'une journée",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "floor",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "example": 3
-            }
-          },
-          {
-            "name": "day",
-            "in": "path",
-            "required": true,
-            "description": "Date au format attendu par l'application",
-            "schema": {
-              "type": "string",
-              "example": "2026-01-15"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Données de la journée"
-          },
-          "401": {
-            "description": "Authentification requise"
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }
@@ -585,31 +351,34 @@
     "/api/badgeages/days/{floor}": {
       "get": {
         "tags": [
-          "Badgeages"
+          "Présences"
         ],
-        "summary": "Lister les journées de badgeage",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
+        "operationId": "getPresenceDays",
+        "summary": "Journées avec badgeages pour un étage",
         "parameters": [
           {
-            "name": "floor",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "example": 3
-            }
+            "$ref": "#/components/parameters/Floor"
           }
         ],
         "responses": {
           "200": {
-            "description": "Journées de badgeage"
+            "description": "Dates locales triées",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Days"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Authentification requise"
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }
@@ -617,40 +386,285 @@
     "/api/badgeages/day/{floor}/{day}": {
       "get": {
         "tags": [
-          "Badgeages"
+          "Présences"
         ],
-        "summary": "Consulter les badgeages d'une journée",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
+        "operationId": "getPresenceDay",
+        "summary": "Badgeages par salle et par heure",
         "parameters": [
           {
-            "name": "floor",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "example": 3
-            }
+            "$ref": "#/components/parameters/Floor"
           },
           {
+            "$ref": "#/components/parameters/Day"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Une journée de passages enregistrés",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresenceDay"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/electricity": {
+      "get": {
+        "tags": [
+          "Électricité"
+        ],
+        "operationId": "getElectricityCircuits",
+        "summary": "Départs électriques et total mesuré d'une journée",
+        "parameters": [
+          {
             "name": "day",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "required": false,
+            "description": "Journée (par défaut : première journée disponible).",
             "schema": {
               "type": "string",
-              "example": "2026-01-15"
+              "format": "date"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Données de badgeage"
+            "description": "Départs, salles liées, période disponible et total comptabilisé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
           },
           "401": {
-            "description": "Authentification requise"
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/electricity/day/{floor}/{day}": {
+      "get": {
+        "tags": [
+          "Électricité"
+        ],
+        "operationId": "getElectricityDay",
+        "summary": "Consommation estimée par salle et par heure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Floor"
+          },
+          {
+            "$ref": "#/components/parameters/Day"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Une journée d'estimations horaires par salle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElectricityDay"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/predictions/temperatures": {
+      "get": {
+        "tags": [
+          "Prédictions"
+        ],
+        "operationId": "predictTemperatures",
+        "summary": "Température journalière et profil horaire prédits par salle",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "description": "Journée à prédire (par défaut : aujourd'hui, heure de Paris).",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "room",
+            "in": "query",
+            "required": false,
+            "description": "Code de salle ; toutes les salles entraînées si absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prédictions par salle, météo utilisée et informations d'entraînement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "description": "Prévision indisponible (météo ou date invalide)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/predictions/missing-days": {
+      "get": {
+        "tags": [
+          "Prédictions"
+        ],
+        "operationId": "getMissingTemperatureDays",
+        "summary": "Jours manquants estimés par interpolation de l'historique",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "query",
+            "required": false,
+            "description": "Code de salle ; toutes les salles si absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estimations des jours absents de l'historique",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "description": "Historique illisible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/predictions/electricity": {
+      "get": {
+        "tags": [
+          "Prédictions"
+        ],
+        "operationId": "predictElectricity",
+        "summary": "Consommation électrique horaire prédite par salle",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "description": "Journée à prédire.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "floor",
+            "in": "query",
+            "required": false,
+            "description": "Étage (3 par défaut).",
+            "schema": {
+              "type": "integer",
+              "default": 3
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profils horaires prédits par salle et total de l'étage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }
@@ -660,18 +674,25 @@
         "tags": [
           "Vue partagée"
         ],
-        "summary": "Lire l'état partagé de l'interface",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
+        "operationId": "getViewState",
+        "summary": "Lire la vue et l'état du projecteur",
+        "description": "La consultation active le pilote partagé ; elle ne réinitialise pas les filtres ni la lecture.",
         "responses": {
           "200": {
-            "description": "État partagé courant"
+            "description": "Vue partagée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewState"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Authentification requise"
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       },
@@ -679,32 +700,1157 @@
         "tags": [
           "Vue partagée"
         ],
-        "summary": "Mettre à jour l'état partagé de l'interface",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
+        "operationId": "updateViewState",
+        "summary": "Modifier la vue commune et la projection",
+        "description": "Patch partiel non vide. Opérateur/admin requis. Présence : minute multiple de 60. Températures : multiple de 5. Le passage à la présence arrondit l'heure et arrête la lecture. La projection physique reste N3 même pendant la consultation N4.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": true
+                "$ref": "#/components/schemas/ViewPatch"
+              },
+              "example": {
+                "metric": "presence",
+                "floor": 3,
+                "day": "2026-03-10",
+                "minute": 840,
+                "playing": false,
+                "roomId": null
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "État partagé mis à jour"
+            "description": "Vue enregistrée, révision incrémentée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewState"
+                }
+              }
+            }
           },
           "400": {
-            "description": "État invalide"
+            "$ref": "#/components/responses/Invalid"
           },
           "401": {
-            "description": "Authentification requise"
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/projection-retry": {
+      "post": {
+        "tags": [
+          "Vue partagée"
+        ],
+        "operationId": "retryProjection",
+        "summary": "Demander un nouvel envoi au projecteur",
+        "description": "Opérateur/admin requis. La réponse confirme la demande, pas la réussite du rendu : consulter ensuite view-state.",
+        "responses": {
+          "202": {
+            "description": "Nouvel essai demandé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "retry-requested"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/calibrate": {
+      "post": {
+        "tags": [
+          "Calibration et projection"
+        ],
+        "operationId": "calibrate",
+        "summary": "Déclencher la calibration automatique",
+        "description": "Opérateur/admin requis. Le récepteur déclenche la recherche des repères ArUco ; une réponse ok ne signifie pas que les quatre repères ont déjà été détectés.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "502": {
+            "$ref": "#/components/responses/ProjectorUnavailable"
+          }
+        }
+      }
+    },
+    "/api/calibration-settings": {
+      "get": {
+        "tags": [
+          "Calibration et projection"
+        ],
+        "operationId": "getCalibrationSettings",
+        "summary": "Lire les coins, le mode et la révision de calibration",
+        "responses": {
+          "200": {
+            "description": "Calibration actuelle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calibration"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "502": {
+            "$ref": "#/components/responses/ProjectorUnavailable"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Calibration et projection"
+        ],
+        "operationId": "updateCalibrationSettings",
+        "summary": "Ajuster la calibration manuelle ou repartir de l'automatique",
+        "description": "Opérateur/admin requis. Les coins encadrent le plan : haut gauche, haut droit, bas droit, bas gauche. Ils doivent former un quadrilatère convexe. persist=false applique l'ajustement en direct ; persist=true sauvegarde. expectedRevision protège contre une calibration modifiée ailleurs. showGuide=false retire le plan après l'ajustement.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CalibrationWrite"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CalibrationAction"
+                  }
+                ]
+              },
+              "examples": {
+                "adjust": {
+                  "summary": "Reprendre la calibration automatique pour l'ajuster",
+                  "value": {
+                    "action": "adjust-automatic"
+                  }
+                },
+                "resume": {
+                  "summary": "Revenir à la calibration automatique",
+                  "value": {
+                    "action": "resume-automatic"
+                  }
+                },
+                "manual": {
+                  "summary": "Exemple de réglage manuel, sans sauvegarde",
+                  "value": {
+                    "mode": "manual",
+                    "corners": [
+                      [
+                        0,
+                        0
+                      ],
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        1,
+                        1
+                      ],
+                      [
+                        0,
+                        1
+                      ]
+                    ],
+                    "showGuide": true,
+                    "persist": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Calibration appliquée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calibration"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/SaveFailure"
+          },
+          "502": {
+            "$ref": "#/components/responses/ProjectorUnavailable"
+          }
+        }
+      }
+    },
+    "/api/projection-preview": {
+      "get": {
+        "tags": [
+          "Calibration et projection"
+        ],
+        "operationId": "getProjectionPreview",
+        "summary": "Image JPEG du rendu du projecteur",
+        "responses": {
+          "200": {
+            "description": "Image et réglages utilisés",
+            "headers": {
+              "X-Calibration-Settings": {
+                "description": "Réglages de calibration sérialisés en JSON",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "502": {
+            "$ref": "#/components/responses/ProjectorUnavailable"
+          }
+        }
+      }
+    },
+    "/api/project-room": {
+      "post": {
+        "tags": [
+          "Calibration et projection"
+        ],
+        "operationId": "projectRoom",
+        "summary": "Commande historique de sélection d'une salle",
+        "description": "Préférer POST /api/view-state pour synchroniser les appareils. Quand le pilote partagé est actif, cette route ne modifie pas la projection et renvoie la sélection partagée. Opérateur/admin requis.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "roomId"
+                ],
+                "properties": {
+                  "roomId": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "example": {
+                  "roomId": null
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sélection appliquée ou vue partagée conservée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "shared-view"
+                      ]
+                    },
+                    "roomId": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "502": {
+            "$ref": "#/components/responses/ProjectorUnavailable"
+          }
+        }
+      }
+    },
+    "/api/project-temperatures": {
+      "post": {
+        "tags": [
+          "Calibration et projection"
+        ],
+        "operationId": "projectTemperatures",
+        "summary": "Commande historique d'envoi de températures N3",
+        "description": "Préférer POST /api/view-state pour le pilotage partagé, notamment les présences. Cette commande est ignorée si le pilote partagé est actif. Opérateur/admin requis.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RoomValues"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "temperatures"
+                    ],
+                    "properties": {
+                      "temperatures": {
+                        "$ref": "#/components/schemas/RoomValues"
+                      },
+                      "context": {
+                        "$ref": "#/components/schemas/ProjectionContext"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "temperatures": {},
+                "context": {
+                  "day": "2026-05-15",
+                  "minute": 840
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Données transmises ou pilote partagé conservé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "shared-view"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "502": {
+            "$ref": "#/components/responses/ProjectorUnavailable"
+          }
+        }
+      }
+    },
+    "/api/docs": {
+      "get": {
+        "tags": [
+          "Documentation"
+        ],
+        "operationId": "getSwaggerDocs",
+        "summary": "Documentation Swagger interactive",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Interface Swagger UI locale",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "tags": [
+          "Documentation"
+        ],
+        "operationId": "getOpenapi",
+        "summary": "Spécification OpenAPI de cette API",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Contrat OpenAPI 3.0.3",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Coller le token renvoyé par /api/login, sans le préfixe Bearer."
+      }
+    },
+    "parameters": {
+      "Floor": {
+        "name": "floor",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "enum": [
+            3,
+            4
+          ]
+        },
+        "example": 3
+      },
+      "Day": {
+        "name": "day",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "example": "2026-03-10"
+      }
+    },
+    "requestBodies": {
+      "Credentials": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Credentials"
+            },
+            "example": {
+              "username": "votre_identifiant",
+              "password": "votre_mot_de_passe"
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "Ok": {
+        "description": "Commande acceptée",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "example": "ok"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Invalid": {
+        "description": "Paramètres ou corps invalides",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Jeton manquant, expiré, révoqué ou compte désactivé",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Droit opérateur/admin requis, ou inscriptions fermées",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Étage inconnu ou journée de badgeages absente",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Identifiant déjà utilisé, révision de calibration périmée ou calibration automatique non disponible",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "Base MongoDB ou fichier de données indisponible",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ProjectorUnavailable": {
+        "description": "Récepteur de projection indisponible ou réponse invalide",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SaveFailure": {
+        "description": "Impossible de sauvegarder la calibration",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimit": {
+        "description": "Trop de tentatives de connexion/création de compte",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "example": 60
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "Credentials": {
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8,
+            "maxLength": 256
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "token",
+          "username",
+          "role"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "operator",
+              "admin"
+            ]
+          }
+        }
+      },
+      "Days": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "Point": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "Room": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "example": "03-23-N"
+          },
+          "name": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            }
+          }
+        }
+      },
+      "Plan": {
+        "type": "object",
+        "properties": {
+          "floor": {
+            "type": "integer",
+            "enum": [
+              3,
+              4
+            ]
+          },
+          "bounds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            }
+          }
+        }
+      },
+      "RoomValues": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "description": "Code de salle → nombre fini ; les codes doivent appartenir au catalogue concerné."
+      },
+      "TemperatureSeries": {
+        "type": "array",
+        "minItems": 288,
+        "maxItems": 288,
+        "items": {
+          "type": "number",
+          "nullable": true
+        }
+      },
+      "TemperatureDay": {
+        "type": "object",
+        "properties": {
+          "floor": {
+            "type": "integer"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "step_minutes": {
+            "type": "integer",
+            "enum": [
+              5
+            ]
+          },
+          "series": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TemperatureSeries"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "interpolated_series": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TemperatureSeries"
+            }
+          },
+          "estimated": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 288,
+              "maxItems": 288,
+              "items": {
+                "type": "boolean"
+              }
+            }
+          },
+          "max_gap_minutes": {
+            "type": "integer"
+          },
+          "invalid_minutes": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "aggregation": {
+            "type": "string"
+          }
+        }
+      },
+      "Hours": {
+        "type": "array",
+        "minItems": 24,
+        "maxItems": 24,
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "PresenceDay": {
+        "type": "object",
+        "properties": {
+          "floor": {
+            "type": "integer"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hourTotals": {
+            "$ref": "#/components/schemas/Hours"
+          },
+          "rooms": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "hours": {
+                  "$ref": "#/components/schemas/Hours"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ViewPatch": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": false,
+        "properties": {
+          "floor": {
+            "type": "integer",
+            "enum": [
+              3,
+              4
+            ]
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "minute": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1435,
+            "multipleOf": 5,
+            "description": "Minutes depuis minuit ; multiple de 60 en présence."
+          },
+          "playing": {
+            "type": "boolean"
+          },
+          "heatmap": {
+            "type": "boolean"
+          },
+          "interpolate": {
+            "type": "boolean"
+          },
+          "roomId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Identifiant du plan, pas le code de salle."
+          },
+          "metric": {
+            "type": "string",
+            "enum": [
+              "temperatures",
+              "presence"
+            ]
+          }
+        }
+      },
+      "ViewState": {
+        "type": "object",
+        "properties": {
+          "floor": {
+            "type": "integer"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "minute": {
+            "type": "integer"
+          },
+          "playing": {
+            "type": "boolean"
+          },
+          "heatmap": {
+            "type": "boolean"
+          },
+          "interpolate": {
+            "type": "boolean"
+          },
+          "roomId": {
+            "type": "string",
+            "nullable": true
+          },
+          "metric": {
+            "type": "string",
+            "enum": [
+              "temperatures",
+              "presence"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "projectionError": {
+            "type": "string",
+            "nullable": true
+          },
+          "receiverStatus": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          }
+        }
+      },
+      "Corners": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4,
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number",
+            "minimum": -0.5,
+            "maximum": 1.5
+          }
+        },
+        "description": "Coordonnées normalisées du plan : haut gauche, haut droit, bas droit, bas gauche. Quadrilatère convexe."
+      },
+      "CalibrationWrite": {
+        "type": "object",
+        "required": [
+          "mode",
+          "corners",
+          "showGuide"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "manual"
+            ]
+          },
+          "corners": {
+            "$ref": "#/components/schemas/Corners"
+          },
+          "showGuide": {
+            "type": "boolean"
+          },
+          "sourceCorners": {
+            "$ref": "#/components/schemas/Corners"
+          },
+          "initialCorners": {
+            "$ref": "#/components/schemas/Corners"
+          },
+          "persist": {
+            "type": "boolean",
+            "default": true
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CalibrationAction": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "adjust-automatic",
+              "resume-automatic"
+            ]
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "Calibration": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "manual"
+            ]
+          },
+          "corners": {
+            "$ref": "#/components/schemas/Corners"
+          },
+          "showGuide": {
+            "type": "boolean"
+          },
+          "sourceCorners": {
+            "$ref": "#/components/schemas/Corners"
+          },
+          "initialCorners": {
+            "$ref": "#/components/schemas/Corners"
+          },
+          "planCorners": {
+            "$ref": "#/components/schemas/Corners"
+          },
+          "automaticReady": {
+            "type": "boolean"
+          },
+          "settingsRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ProjectionContext": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "minute": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1439
+          },
+          "metric": {
+            "type": "string",
+            "enum": [
+              "temperatures",
+              "presence"
+            ]
+          },
+          "scaleMax": {
+            "type": "number",
+            "minimum": 0
+          },
+          "dataAvailable": {
+            "type": "boolean"
+          },
+          "roomCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "estimated": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roomStats": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number",
+                "nullable": true
+              },
+              "mean": {
+                "type": "number",
+                "nullable": true
+              },
+              "max": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          }
+        }
+      },
+      "ElectricityDay": {
+        "type": "object",
+        "required": [
+          "floor",
+          "day",
+          "rooms"
+        ],
+        "properties": {
+          "floor": {
+            "type": "integer"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "rooms": {
+            "type": "object",
+            "description": "Par code de salle, consommation estimée en kWh pour chaque heure (null si un compteur relié manque).",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "hours": {
+                  "type": "array",
+                  "minItems": 24,
+                  "maxItems": 24,
+                  "items": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                }
+              }
+            }
           }
         }
       }

@@ -2,6 +2,7 @@
 import datetime as dt
 import json
 import math
+import time
 from functools import lru_cache
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -13,6 +14,26 @@ from pymongo.errors import PyMongoError
 ROOT = Path(__file__).resolve().parent.parent
 PARIS = ZoneInfo('Europe/Paris')
 MAX_GAP_MINUTES = 180
+
+
+def expiring_cache(maxsize=16, seconds=30):
+    """Caches bornés : un import est visible sans redémarrage, sous 30 secondes."""
+    def decorate(fn):
+        cached = lru_cache(maxsize=maxsize)(lambda epoch, *args: fn(*args))
+        def read(*args):
+            return cached(int(time.monotonic()//seconds), *args)
+        read.cache_clear = cached.cache_clear
+        return read
+    return decorate
+
+
+def valid_local_buckets(day):
+    date = dt.date.fromisoformat(day)
+    result=[]
+    for minute in range(0,1440,5):
+        local=dt.datetime.combine(date,dt.time(minute//60,minute%60),PARIS)
+        result.append(local.astimezone(dt.timezone.utc).astimezone(PARIS).replace(tzinfo=None)==local.replace(tzinfo=None))
+    return result
 
 
 def load_plans():
@@ -40,10 +61,14 @@ def day_bounds(day):
     return begin.astimezone(dt.timezone.utc), end.astimezone(dt.timezone.utc)
 
 
-def interpolate_gaps(values):
+def interpolate_gaps(values, valid=None):
     filled, estimated = list(values), [False] * len(values)
     left = None
     for right, value in enumerate(values):
+        if valid is not None and not valid[right]:
+            filled[right] = None
+            left = None
+            continue
         if value is None:
             continue
         if left is not None and right > left + 1 and (right-left)*5 <= MAX_GAP_MINUTES:
@@ -74,18 +99,30 @@ def daily_frame(collection, plan, day):
         series[room_id][bucket] = value
         counts[room_id] += 1
     interpolated, estimated = {}, {}
+    valid = valid_local_buckets(day)
     for room_id, values in series.items():
-        interpolated[room_id], estimated[room_id] = interpolate_gaps(values)
+        interpolated[room_id], estimated[room_id] = interpolate_gaps(values, valid)
     return {'floor': plan['floor'], 'day': day, 'step_minutes': 5, 'series': series, 'counts': counts,
-            'interpolated_series': interpolated, 'estimated': estimated, 'max_gap_minutes': MAX_GAP_MINUTES}
+            'interpolated_series': interpolated, 'estimated': estimated, 'max_gap_minutes': MAX_GAP_MINUTES,
+            'invalid_minutes':[i*5 for i,exists in enumerate(valid) if not exists],
+            'aggregation':'Dernière mesure du créneau de cinq minutes'}
 
 
 def register_temperature_views(app, collection, auth_required):
     plans = load_plans()
 
-    @lru_cache(maxsize=16)
+    @expiring_cache(maxsize=16)
     def cached_day(floor, day):
         return daily_frame(collection, plans[floor], day)
+
+    @expiring_cache(maxsize=4)
+    def cached_days(floor):
+        codes = [room['code'] for room in plans[floor]['rooms']]
+        return [row['_id'] for row in collection.aggregate([
+            {'$match': {'room': {'$in': codes}}},
+            {'$group': {'_id': {'$dateToString': {'date': '$timestamp', 'format': '%Y-%m-%d', 'timezone': 'Europe/Paris'}}}},
+            {'$sort': {'_id': 1}},
+        ])]
 
     @app.get('/api/plans')
     @auth_required
@@ -97,14 +134,8 @@ def register_temperature_views(app, collection, auth_required):
     def temperature_days(floor):
         if floor not in plans:
             return jsonify(error='Étage inconnu.'), 404
-        codes = [room['code'] for room in plans[floor]['rooms']]
         try:
-            rows = collection.aggregate([
-                {'$match': {'room': {'$in': codes}}},
-                {'$group': {'_id': {'$dateToString': {'date': '$timestamp', 'format': '%Y-%m-%d', 'timezone': 'Europe/Paris'}}}},
-                {'$sort': {'_id': 1}},
-            ])
-            return jsonify([row['_id'] for row in rows])
+            return jsonify(cached_days(floor))
         except PyMongoError:
             return jsonify(error='MongoDB local indisponible.'), 503
 

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PARIS = ZoneInfo("Europe/Paris")
 LAT = float(os.getenv("WEATHER_LATITUDE", "47.4784"))
 LON = float(os.getenv("WEATHER_LONGITUDE", "-0.5632"))
-WEATHER_TIMEOUT = 10
+WEATHER_TIMEOUT = 20
 MODEL_DIR = ROOT / "trained_models"
 WEATHER_CACHE_DIR = MODEL_DIR / "weather_cache"
 
@@ -97,10 +97,7 @@ def weather_daily(start, end, forecast=False):
     cache_path = WEATHER_CACHE_DIR / f"{cache_key}.json"
     if cache_path.is_file():
         try:
-            # Les prévisions évoluent : cache de 6 h. L'archive observée est stable.
-            fresh = not forecast or (dt.datetime.now().timestamp() - cache_path.stat().st_mtime < 6 * 3600)
-            if fresh:
-                return json.loads(cache_path.read_text(encoding="utf-8"))
+            return json.loads(cache_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             pass
     base = "https://api.open-meteo.com/v1/forecast" if forecast else "https://archive-api.open-meteo.com/v1/archive"
@@ -146,13 +143,18 @@ def predict_one(series, weather, target, room=None):
 
 def weather_for_target(target_date, today):
     target = dt.date.fromisoformat(target_date)
-    if target <= today:
-        return weather_daily(target_date, target_date, False), "archive météo observée"
-    if target <= today + dt.timedelta(days=15):
-        return weather_daily(target_date, target_date, True), "prévision météo Open-Meteo"
+    try:
+        if target <= today:
+            return weather_daily(target_date, target_date, False), "archive météo observée"
+        if target <= today + dt.timedelta(days=15):
+            return weather_daily(target_date, target_date, True), "prévision météo Open-Meteo"
+    except requests.RequestException:
+        # La météo est une variable d'entrée, pas une condition bloquante :
+        # le modèle entraîné reste utilisable si Open-Meteo est indisponible.
+        pass
     climate = model_manifest().get("monthly_weather", {}).get(str(target.month))
     if climate:
-        return {target_date: climate}, "climatologie mensuelle sauvegardée (pas une prévision exacte)"
+        return {target_date: climate}, "climatologie mensuelle sauvegardée (repli météo, pas une prévision exacte)"
     return {target_date: [12.0, 16.0, 8.0]}, "estimation météo saisonnière de repli"
 
 
@@ -207,6 +209,40 @@ def hourly_estimate(room, daily_temperature):
             for hour in range(24)]
 
 def register_prediction_views(app, auth_required):
+    # Chargement unique au démarrage : aucune phase d'entraînement dans une requête HTTP.
+    preload_room_models()
+
+    @app.get("/api/predictions/model-evaluation")
+    @auth_required
+    def model_evaluation():
+        manifest = model_manifest()
+        comparison = manifest.get("model_comparison", {})
+        rooms = manifest.get("rooms", {})
+        if not comparison:
+            return jsonify({
+                "available": False,
+                "message": "Aucun rapport de comparaison. Lance python training/train_models.py.",
+                "history_start": manifest.get("history_start"),
+                "history_end": manifest.get("history_end"),
+                "rooms": [],
+            })
+        output = []
+        for room_name, details in sorted(comparison.items()):
+            output.append({
+                "room": room_name,
+                "selected_algorithm": details.get("selected_algorithm"),
+                "algorithms": details.get("algorithms", {}),
+                "training_days": rooms.get(room_name, {}).get("training_days"),
+            })
+        return jsonify({
+            "available": True,
+            "trained_at": manifest.get("trained_at"),
+            "history_start": manifest.get("history_start"),
+            "history_end": manifest.get("history_end"),
+            "horizons": manifest.get("validation_horizons_days", [1, 7, 14, 30]),
+            "rooms": output,
+        })
+
     @app.get("/api/predictions/temperatures")
     @auth_required
     def predict_temperatures():
@@ -233,7 +269,7 @@ def register_prediction_views(app, auth_required):
                                "hourly": hourly_estimate(room_name, temp),
                                "weather": {"mean": w[0], "max": w[1], "min": w[2]}})
             return jsonify({"source": "modèles préentraînés + météo Open-Meteo",
-                            "model": "Random Forest préentraîné par salle",
+                            "model": "modèle préentraîné sélectionné par salle",
                             "training": {"available": True, "trained_at": manifest.get("trained_at"),
                                          "model_version": manifest.get("version")},
                             "hourly_method": "Profil horaire historique sauvegardé et recentré sur la moyenne journalière prédite. Valeurs estimées, non mesurées.",

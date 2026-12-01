@@ -4,14 +4,18 @@ import os
 import json
 import math
 import secrets
+import time
+import threading
+from collections import OrderedDict
 import sys
 from pathlib import Path
 
 import jwt
 import requests
-from flask import Flask, g, jsonify, request, send_from_directory, Response
+from flask import Flask, g, jsonify, request, send_from_directory, Response, abort
+from werkzeug.exceptions import HTTPException
 from pymongo import MongoClient
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from werkzeug.security import check_password_hash, generate_password_hash
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'shared'))
 from projection_context import validate_context
@@ -31,14 +35,33 @@ if not JWT_SECRET:
             secret_file.write(JWT_SECRET)
     if not JWT_SECRET:
         raise RuntimeError("Le fichier backend/.jwt_secret est vide.")
+if len(JWT_SECRET.encode('utf-8')) < 32:
+    raise RuntimeError('JWT_SECRET doit contenir au moins 32 octets aléatoires.')
 CAMERA_URL = os.getenv("CAMERA_URL", "http://127.0.0.1:5001")  # color_receiver.py
 DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 1024*1024
+
+
+@app.errorhandler(PyMongoError)
+def database_error(error):
+    app.logger.error('MongoDB indisponible', exc_info=error)
+    return jsonify(error='MongoDB indisponible. Réessaie dans quelques instants.'),503
+
+
+@app.errorhandler(HTTPException)
+def http_error(error):
+    if request.path.startswith('/api/'):
+        return jsonify(error=error.description),error.code
+    return error
 
 
 @app.after_request
 def prevent_stale_data(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Referrer-Policy'] = 'same-origin'
+    response.headers['X-Frame-Options'] = 'DENY'
     if request.path.startswith('/api/') or request.path in ('/', '/sw.js', '/manifest.webmanifest'):
         response.headers['Cache-Control'] = 'no-store'
     return response
@@ -55,9 +78,9 @@ temperatures.create_index([("room", 1), ("timestamp", 1)], unique=True)
 temperatures.create_index("timestamp")
 
 
-def make_token(username):
+def make_token(username, session_version=0):
     exp = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=12)
-    return jwt.encode({"sub": username, "exp": exp}, JWT_SECRET, algorithm="HS256")
+    return jwt.encode({"sub": username, "exp": exp, 'version':session_version}, JWT_SECRET, algorithm="HS256")
 
 
 def auth_required(fn):
@@ -65,39 +88,100 @@ def auth_required(fn):
     def wrapper(*args, **kwargs):
         header = request.headers.get("Authorization", "")
         try:
-            payload = jwt.decode(header.removeprefix("Bearer "), JWT_SECRET, algorithms=["HS256"])
+            if not header.startswith('Bearer '):
+                raise jwt.InvalidTokenError()
+            payload = jwt.decode(header[7:], JWT_SECRET, algorithms=["HS256"], options={'require':['sub','exp']})
+            if not isinstance(payload['sub'],str):
+                raise jwt.InvalidTokenError()
         except jwt.PyJWTError:
             return jsonify({"error": "Session expirée, reconnecte-toi."}), 401
         g.username = payload["sub"]
+        account = users.find_one({'username':g.username})
+        if not account or (isinstance(account,dict) and account.get('disabled')):
+            return jsonify(error='Compte désactivé ou supprimé.'),401
+        if isinstance(account,dict) and payload.get('version',0)!=account.get('session_version',0):
+            return jsonify(error='Session révoquée. Reconnecte-toi.'),401
+        role = account.get('role','operator') if isinstance(account,dict) else 'operator'
+        if request.method == 'POST' and role not in ('operator','admin'):
+            return jsonify(error='Ce compte peut consulter les données, mais ne peut pas piloter la projection.'),403
         return fn(*args, **kwargs)
     return wrapper
 
 
 def credentials():
-    data = request.get_json(silent=True) or {}
-    return str(data.get("username", "")).strip().lower(), str(data.get("password", ""))
+    data = request.get_json(silent=True)
+    if not isinstance(data,dict) or not isinstance(data.get('username'),str) or not isinstance(data.get('password'),str):
+        abort(400,description='Identifiant et mot de passe requis.')
+    username,password=data['username'].strip().lower(),data['password']
+    if not 3 <= len(username) <= 32 or not 8 <= len(password) <= 256:
+        abort(400,description='Identifiant de 3 à 32 caractères et mot de passe de 8 à 256 caractères requis.')
+    return username,password
+
+
+auth_attempts = OrderedDict()
+auth_attempts_lock = threading.Lock()
+
+
+@app.before_request
+def limit_authentication():
+    if request.path not in ('/api/login','/api/register') or request.method!='POST':
+        return
+    key=request.remote_addr
+    now=time.monotonic()
+    with auth_attempts_lock:
+        attempts=[value for value in auth_attempts.pop(key,[]) if now-value<60]
+        auth_attempts[key]=attempts
+        if len(auth_attempts)>4096:
+            auth_attempts.popitem(last=False)
+        if len(attempts)>=20:
+            return jsonify(error='Trop de tentatives. Attends une minute avant de réessayer.'),429,{'Retry-After':'60'}
+        attempts.append(now)
+
+
+def registration_open():
+    return os.getenv('ALLOW_REGISTRATION','false').lower()=='true' or users.count_documents({})==0
+
+
+@app.get('/api/config')
+def public_config():
+    return jsonify(registrationOpen=registration_open())
+
+
+registration_lock = threading.Lock()
+
+
+def serial_registration(fn):
+    @functools.wraps(fn)
+    def guarded():
+        with registration_lock:
+            return fn()
+    return guarded
 
 
 @app.post("/api/register")
+@serial_registration
 def register():
+    if not registration_open():
+        return jsonify(error='La création de comptes est fermée. Contacte le responsable de la maquette.'),403
     username, password = credentials()
     if not 3 <= len(username) <= 32 or len(password) < 8:
         return jsonify({"error": "Identifiant de 3 à 32 caractères, mot de passe de 8 caractères minimum."}), 400
     try:
-        users.insert_one({"username": username, "password": generate_password_hash(password),
+        role='operator' if users.count_documents({})==0 else 'viewer'
+        users.insert_one({"username": username, "role":role, "password": generate_password_hash(password),
                           "created_at": datetime.datetime.now(datetime.timezone.utc)})
     except DuplicateKeyError:
         return jsonify({"error": "Cet identifiant existe déjà."}), 409
-    return jsonify({"token": make_token(username), "username": username}), 201
+    return jsonify({"token": make_token(username), "username": username, "role":role}), 201
 
 
 @app.post("/api/login")
 def login():
     username, password = credentials()
     user = users.find_one({"username": username})
-    if not user or not check_password_hash(user["password"], password):
+    if not user or user.get('disabled') or not check_password_hash(user["password"], password):
         return jsonify({"error": "Identifiant ou mot de passe incorrect."}), 401
-    return jsonify({"token": make_token(username), "username": username})
+    return jsonify({"token": make_token(username,user.get('session_version',0)), "username": username, "role":user.get("role","operator")})
 
 
 @app.post("/api/calibrate")
@@ -220,52 +304,26 @@ def room_temperatures():
 # Lecture journalière pour l'interface Axel ; les commandes Pi restent inchangées.
 from temperature_day import register_temperature_views
 register_temperature_views(app, temperatures, auth_required)
-from temperature_prediction import register_prediction_views
-register_prediction_views(app, auth_required)
 from badgeage_views import register_badgeage_views
 register_badgeage_views(app, auth_required)
+from electrical_views import register_electrical_views
+from electricity_prediction import register_energy_prediction
+register_electrical_views(app, auth_required)
+register_energy_prediction(app, auth_required)
+from temperature_prediction import register_prediction_views
+register_prediction_views(app, auth_required)
 from view_state import SharedView, register_shared_view
 shared_view = SharedView(users.database['viewer_state'], temperatures, CAMERA_URL, requests)
 register_shared_view(app, shared_view, auth_required)
-
-
-@app.get("/api/openapi.json")
-def openapi_spec():
-    """Expose la spécification OpenAPI utilisée par Swagger UI."""
-    return send_from_directory(os.path.dirname(__file__), "openapi.json", mimetype="application/json")
-
-
-@app.get("/api/docs")
-def swagger_docs():
-    """Interface interactive Swagger UI pour explorer et tester l'API."""
-    return Response("""<!doctype html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Swagger UI — API Maquette Babas</title>
-  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
-  <style>body{margin:0;background:#fafafa} .topbar{display:none}</style>
-</head>
-<body>
-  <div id="swagger-ui"></div>
-  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-  <script>
-    window.onload = () => SwaggerUIBundle({
-      url: "/api/openapi.json",
-      dom_id: "#swagger-ui",
-      deepLinking: true,
-      displayRequestDuration: true,
-      persistAuthorization: true
-    });
-  </script>
-</body>
-</html>""", mimetype="text/html")
+from api_docs import register_api_docs
+register_api_docs(app,DIST)
 
 
 @app.route("/", defaults={"path": ""})
 @app.route("/<path:path>")
 def spa(path):
+    if path=='api' or path.startswith('api/'):
+        abort(404,description='Route API inconnue.')
     if path and os.path.isfile(os.path.join(DIST, path)):
         return send_from_directory(DIST, path)
     response = send_from_directory(DIST, "index.html")
@@ -277,14 +335,17 @@ if __name__ == "__main__":
     import threading
     from tls_setup import load_tls_settings
     tls=load_tls_settings()
-    threading.Thread(target=shared_view.run, daemon=True).start()
+    shared_view.start()
     certificate, key = tls['certificate'], tls['key']
     if certificate and tls['ca']:
         from tls_setup import create_certificate_app, certificate_fingerprint
         from werkzeug.serving import make_server
         public_ca = tls['ca']
-        bootstrap = make_server('0.0.0.0',5080,create_certificate_app(public_ca,tls['host']),threaded=True)
-        threading.Thread(target=bootstrap.serve_forever,daemon=True).start()
+        try:
+            bootstrap = make_server('0.0.0.0',5080,create_certificate_app(public_ca,tls['host']),threaded=True)
+            threading.Thread(target=bootstrap.serve_forever,daemon=True).start()
+        except (OSError, SystemExit):
+            app.logger.warning('Port 5080 occupé : installation du certificat indisponible, HTTPS reste actif.')
         print('Empreinte SHA-256 du certificat public : '+certificate_fingerprint(public_ca),flush=True)
     scheme='https' if certificate else 'http'
     print(f"Application : {scheme}://{tls['host']}:5000",flush=True)
