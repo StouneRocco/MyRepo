@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "trained_at": "2026-12-01T09:23:54.323515+00:00",
+  "trained_at": "2026-12-02T12:04:43.158461+00:00",
   "source": "ressources/temperature_clean.xlsx ou TEMPERATURE_CSV",
   "weather_source": "Open-Meteo Archive API",
   "history_start": "2026-01-01",
@@ -6281,7 +6281,7 @@
   ],
   "rooms": {
     "03-01-S": {
-      "file": "rooms/03_01_s_3d91fdb4_20261201T092354Z.joblib",
+      "file": "rooms/03_01_s_3d91fdb4_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6313,7 +6313,7 @@
       }
     },
     "03-02-S": {
-      "file": "rooms/03_02_s_2e0c434d_20261201T092354Z.joblib",
+      "file": "rooms/03_02_s_2e0c434d_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6345,7 +6345,7 @@
       }
     },
     "03-03-S": {
-      "file": "rooms/03_03_s_21f58e48_20261201T092354Z.joblib",
+      "file": "rooms/03_03_s_21f58e48_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6377,7 +6377,7 @@
       }
     },
     "03-06-S": {
-      "file": "rooms/03_06_s_fd8f1df6_20261201T092354Z.joblib",
+      "file": "rooms/03_06_s_fd8f1df6_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6409,7 +6409,7 @@
       }
     },
     "03-12-S": {
-      "file": "rooms/03_12_s_abacab74_20261201T092354Z.joblib",
+      "file": "rooms/03_12_s_abacab74_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6441,7 +6441,7 @@
       }
     },
     "03-13-S": {
-      "file": "rooms/03_13_s_62c7120d_20261201T092354Z.joblib",
+      "file": "rooms/03_13_s_62c7120d_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6473,7 +6473,7 @@
       }
     },
     "03-14-S": {
-      "file": "rooms/03_14_s_d1f5d933_20261201T092354Z.joblib",
+      "file": "rooms/03_14_s_d1f5d933_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6505,7 +6505,7 @@
       }
     },
     "03-15-S": {
-      "file": "rooms/03_15_s_cf964094_20261201T092354Z.joblib",
+      "file": "rooms/03_15_s_cf964094_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6537,7 +6537,7 @@
       }
     },
     "03-16-S": {
-      "file": "rooms/03_16_s_154b7f3f_20261201T092354Z.joblib",
+      "file": "rooms/03_16_s_154b7f3f_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6569,7 +6569,7 @@
       }
     },
     "03-17-S": {
-      "file": "rooms/03_17_s_09f7c2ef_20261201T092354Z.joblib",
+      "file": "rooms/03_17_s_09f7c2ef_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6601,7 +6601,7 @@
       }
     },
     "03-18-N": {
-      "file": "rooms/03_18_n_be62c321_20261201T092354Z.joblib",
+      "file": "rooms/03_18_n_be62c321_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6633,7 +6633,7 @@
       }
     },
     "03-19-N": {
-      "file": "rooms/03_19_n_b26314b2_20261201T092354Z.joblib",
+      "file": "rooms/03_19_n_b26314b2_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6665,7 +6665,7 @@
       }
     },
     "03-20-N": {
-      "file": "rooms/03_20_n_d079d3a1_20261201T092354Z.joblib",
+      "file": "rooms/03_20_n_d079d3a1_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6697,7 +6697,7 @@
       }
     },
     "03-21-N": {
-      "file": "rooms/03_21_n_b83a4b9e_20261201T092354Z.joblib",
+      "file": "rooms/03_21_n_b83a4b9e_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6729,7 +6729,7 @@
       }
     },
     "03-22-N": {
-      "file": "rooms/03_22_n_d936921f_20261201T092354Z.joblib",
+      "file": "rooms/03_22_n_d936921f_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6761,7 +6761,7 @@
       }
     },
     "03-23-N": {
-      "file": "rooms/03_23_n_2a1bfd70_20261201T092354Z.joblib",
+      "file": "rooms/03_23_n_2a1bfd70_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6793,7 +6793,7 @@
       }
     },
     "03-24-N": {
-      "file": "rooms/03_24_n_3bbe0efe_20261201T092354Z.joblib",
+      "file": "rooms/03_24_n_3bbe0efe_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6825,7 +6825,7 @@
       }
     },
     "03-25-N": {
-      "file": "rooms/03_25_n_ab76eb8d_20261201T092354Z.joblib",
+      "file": "rooms/03_25_n_ab76eb8d_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6857,7 +6857,7 @@
       }
     },
     "03-26-N": {
-      "file": "rooms/03_26_n_af9dff73_20261201T092354Z.joblib",
+      "file": "rooms/03_26_n_af9dff73_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6889,7 +6889,7 @@
       }
     },
     "03-27-N": {
-      "file": "rooms/03_27_n_b177ea91_20261201T092354Z.joblib",
+      "file": "rooms/03_27_n_b177ea91_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6921,7 +6921,7 @@
       }
     },
     "03-28-N": {
-      "file": "rooms/03_28_n_4ac177a0_20261201T092354Z.joblib",
+      "file": "rooms/03_28_n_4ac177a0_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -6953,7 +6953,7 @@
       }
     },
     "03-29-N": {
-      "file": "rooms/03_29_n_95e3f466_20261201T092354Z.joblib",
+      "file": "rooms/03_29_n_95e3f466_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -6985,7 +6985,7 @@
       }
     },
     "03-30-N": {
-      "file": "rooms/03_30_n_9d9c4d73_20261201T092354Z.joblib",
+      "file": "rooms/03_30_n_9d9c4d73_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7017,7 +7017,7 @@
       }
     },
     "03-31-N": {
-      "file": "rooms/03_31_n_eeca07a9_20261201T092354Z.joblib",
+      "file": "rooms/03_31_n_eeca07a9_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7049,7 +7049,7 @@
       }
     },
     "04-01-S": {
-      "file": "rooms/04_01_s_6a3540bc_20261201T092354Z.joblib",
+      "file": "rooms/04_01_s_6a3540bc_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -7081,7 +7081,7 @@
       }
     },
     "04-05-S": {
-      "file": "rooms/04_05_s_a48dd9f1_20261201T092354Z.joblib",
+      "file": "rooms/04_05_s_a48dd9f1_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7113,7 +7113,7 @@
       }
     },
     "04-06-S": {
-      "file": "rooms/04_06_s_18d4babc_20261201T092354Z.joblib",
+      "file": "rooms/04_06_s_18d4babc_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7145,7 +7145,7 @@
       }
     },
     "04-07-S": {
-      "file": "rooms/04_07_s_445a9b31_20261201T092354Z.joblib",
+      "file": "rooms/04_07_s_445a9b31_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7177,7 +7177,7 @@
       }
     },
     "04-08-S": {
-      "file": "rooms/04_08_s_6f227a1f_20261201T092354Z.joblib",
+      "file": "rooms/04_08_s_6f227a1f_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -7209,7 +7209,7 @@
       }
     },
     "04-09-S": {
-      "file": "rooms/04_09_s_cc22c70e_20261201T092354Z.joblib",
+      "file": "rooms/04_09_s_cc22c70e_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7241,7 +7241,7 @@
       }
     },
     "04-10-S": {
-      "file": "rooms/04_10_s_a8f349be_20261201T092354Z.joblib",
+      "file": "rooms/04_10_s_a8f349be_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7273,7 +7273,7 @@
       }
     },
     "04-11-S": {
-      "file": "rooms/04_11_s_3af68411_20261201T092354Z.joblib",
+      "file": "rooms/04_11_s_3af68411_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7305,7 +7305,7 @@
       }
     },
     "04-12-S": {
-      "file": "rooms/04_12_s_9f8a3355_20261201T092354Z.joblib",
+      "file": "rooms/04_12_s_9f8a3355_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7337,7 +7337,7 @@
       }
     },
     "04-13-S": {
-      "file": "rooms/04_13_s_e130abb5_20261201T092354Z.joblib",
+      "file": "rooms/04_13_s_e130abb5_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -7369,7 +7369,7 @@
       }
     },
     "04-14-S": {
-      "file": "rooms/04_14_s_b0b4b08c_20261201T092354Z.joblib",
+      "file": "rooms/04_14_s_b0b4b08c_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7401,7 +7401,7 @@
       }
     },
     "04-15-S": {
-      "file": "rooms/04_15_s_72e04eb8_20261201T092354Z.joblib",
+      "file": "rooms/04_15_s_72e04eb8_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7433,7 +7433,7 @@
       }
     },
     "04-16-S": {
-      "file": "rooms/04_16_s_430aaaf5_20261201T092354Z.joblib",
+      "file": "rooms/04_16_s_430aaaf5_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7465,7 +7465,7 @@
       }
     },
     "04-17-S": {
-      "file": "rooms/04_17_s_73b966db_20261201T092354Z.joblib",
+      "file": "rooms/04_17_s_73b966db_20261202T120443Z.joblib",
       "algorithm": "HistGradientBoosting",
       "training_days": 181,
       "metrics": {
@@ -7497,7 +7497,7 @@
       }
     },
     "04-18-N": {
-      "file": "rooms/04_18_n_04646a8c_20261201T092354Z.joblib",
+      "file": "rooms/04_18_n_04646a8c_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7529,7 +7529,7 @@
       }
     },
     "04-19-N": {
-      "file": "rooms/04_19_n_c180a6b7_20261201T092354Z.joblib",
+      "file": "rooms/04_19_n_c180a6b7_20261202T120443Z.joblib",
       "algorithm": "HistGradientBoosting",
       "training_days": 181,
       "metrics": {
@@ -7561,7 +7561,7 @@
       }
     },
     "04-20-N": {
-      "file": "rooms/04_20_n_40602244_20261201T092354Z.joblib",
+      "file": "rooms/04_20_n_40602244_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7593,7 +7593,7 @@
       }
     },
     "04-21-N": {
-      "file": "rooms/04_21_n_6395cb97_20261201T092354Z.joblib",
+      "file": "rooms/04_21_n_6395cb97_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -7625,7 +7625,7 @@
       }
     },
     "04-22-N": {
-      "file": "rooms/04_22_n_58df0a1f_20261201T092354Z.joblib",
+      "file": "rooms/04_22_n_58df0a1f_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7657,7 +7657,7 @@
       }
     },
     "04-23-N": {
-      "file": "rooms/04_23_n_ab175ac3_20261201T092354Z.joblib",
+      "file": "rooms/04_23_n_ab175ac3_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -7689,7 +7689,7 @@
       }
     },
     "04-24-N": {
-      "file": "rooms/04_24_n_2bd5f50e_20261201T092354Z.joblib",
+      "file": "rooms/04_24_n_2bd5f50e_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7721,7 +7721,7 @@
       }
     },
     "04-25-N": {
-      "file": "rooms/04_25_n_8b06bcab_20261201T092354Z.joblib",
+      "file": "rooms/04_25_n_8b06bcab_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7753,7 +7753,7 @@
       }
     },
     "04-26-N": {
-      "file": "rooms/04_26_n_2b02cb40_20261201T092354Z.joblib",
+      "file": "rooms/04_26_n_2b02cb40_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7785,7 +7785,7 @@
       }
     },
     "04-27-N": {
-      "file": "rooms/04_27_n_bea7cee2_20261201T092354Z.joblib",
+      "file": "rooms/04_27_n_bea7cee2_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -7817,7 +7817,7 @@
       }
     },
     "04-28-N": {
-      "file": "rooms/04_28_n_a5364d88_20261201T092354Z.joblib",
+      "file": "rooms/04_28_n_a5364d88_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7849,7 +7849,7 @@
       }
     },
     "04-30-N": {
-      "file": "rooms/04_30_n_f4969446_20261201T092354Z.joblib",
+      "file": "rooms/04_30_n_f4969446_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7881,7 +7881,7 @@
       }
     },
     "04-32-N": {
-      "file": "rooms/04_32_n_20390c6c_20261201T092354Z.joblib",
+      "file": "rooms/04_32_n_20390c6c_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7913,7 +7913,7 @@
       }
     },
     "04-33-N": {
-      "file": "rooms/04_33_n_c9952eb1_20261201T092354Z.joblib",
+      "file": "rooms/04_33_n_c9952eb1_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7945,7 +7945,7 @@
       }
     },
     "04-34-N": {
-      "file": "rooms/04_34_n_a0440c98_20261201T092354Z.joblib",
+      "file": "rooms/04_34_n_a0440c98_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -7977,7 +7977,7 @@
       }
     },
     "04-36-N": {
-      "file": "rooms/04_36_n_6a3aef84_20261201T092354Z.joblib",
+      "file": "rooms/04_36_n_6a3aef84_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -8009,7 +8009,7 @@
       }
     },
     "04-39-N": {
-      "file": "rooms/04_39_n_196d04b4_20261201T092354Z.joblib",
+      "file": "rooms/04_39_n_196d04b4_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -8041,7 +8041,7 @@
       }
     },
     "04-40-N": {
-      "file": "rooms/04_40_n_f7b3c163_20261201T092354Z.joblib",
+      "file": "rooms/04_40_n_f7b3c163_20261202T120443Z.joblib",
       "algorithm": "ExtraTrees",
       "training_days": 181,
       "metrics": {
@@ -8073,7 +8073,7 @@
       }
     },
     "04-41-N": {
-      "file": "rooms/04_41_n_48bbb0e2_20261201T092354Z.joblib",
+      "file": "rooms/04_41_n_48bbb0e2_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -8105,7 +8105,7 @@
       }
     },
     "04-42-N": {
-      "file": "rooms/04_42_n_64f860c8_20261201T092354Z.joblib",
+      "file": "rooms/04_42_n_64f860c8_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {
@@ -8137,7 +8137,7 @@
       }
     },
     "04-43-N": {
-      "file": "rooms/04_43_n_642d1d83_20261201T092354Z.joblib",
+      "file": "rooms/04_43_n_642d1d83_20261202T120443Z.joblib",
       "algorithm": "RandomForest",
       "training_days": 181,
       "metrics": {

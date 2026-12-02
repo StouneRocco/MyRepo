@@ -173,3 +173,14 @@
 
 .prediction-overlay-banner span { flex: 1 1 260px; font-size: .92rem; }
 /* Modes de données intégrés à l'onglet Électricité */
+
+/* Identité visuelle ESEO */
+.eseo-logo{display:block;object-fit:contain}
+.eseo-logo-auth{width:min(190px,72%);height:104px;margin:0 auto -8px}
+.auth .panel{gap:16px}
+.header-brand{display:flex;align-items:center;justify-content:center;flex:0 0 auto;padding:4px 10px 4px 0}
+.eseo-logo-header{width:112px;height:68px}
+@media(max-width:720px){
+  .header-brand{padding-right:4px}
+  .eseo-logo-header{width:78px;height:52px}
+}

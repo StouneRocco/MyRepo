@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import FloorPlan from './FloorPlan';
-import plan from '../../shared/plan-Etage 3.json';
+import plan from '../../shared/plan-n3.json';
 
 async function request(path, token) {
   const response = await fetch(`/api/${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
@@ -148,7 +148,7 @@ export default function PredictionDashboard({ session, onBack, logout, onShowTem
         <button className="show-predictions-button" onClick={() => onShowTemperatures?.(data, date)}>Afficher ces estimations dans l’onglet Températures</button>
         <section className="prediction-visuals">
           <div className="prediction-panel">
-            <div className="prediction-panel-heading"><div><h2>Plan thermique · Etage 3</h2><p>Couleurs et valeurs à {String(hour).padStart(2, '0')} h 00</p></div><span className="prediction-tag">ESTIMATIONS</span></div>
+            <div className="prediction-panel-heading"><div><h2>Plan thermique · N3</h2><p>Couleurs et valeurs à {String(hour).padStart(2, '0')} h 00</p></div><span className="prediction-tag">ESTIMATIONS</span></div>
             <FloorPlan selected={selectedPlanRoom} disabled={true} onSelect={setSelectedPlanRoom} temperatures={planTemperatures} />
             <div className="prediction-legend"><span>Froid</span><i /><span>Chaud</span><small>Les salles sans correspondance de nom restent sans valeur.</small></div>
           </div>

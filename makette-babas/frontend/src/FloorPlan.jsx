@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import source from "../../ressources/plan_Etage 3_Structure_modifie.svg?raw";
-import plan from "../../shared/plan-Etage 3.json";
+import source from "../../ressources/plan_N3_Structure_modifie.svg?raw";
+import plan from "../../shared/plan-n3.json";
 import scale from "../../shared/temperature-scale.json";
 
 function temperatureColor(value) {
@@ -19,7 +19,7 @@ const document = new DOMParser().parseFromString(source, "image/svg+xml");
 const svg = document.documentElement;
 const [x0, y0, x1, y1] = plan.svgBounds;
 svg.setAttribute("viewBox", `${x0 - 2} ${y0 - 2} ${x1 - x0 + 4} ${y1 - y0 + 4}`);
-svg.setAttribute("aria-label", "Plan du niveau Etage 3 : sélectionner une salle");
+svg.setAttribute("aria-label", "Plan du niveau N3 : sélectionner une salle");
 svg.querySelectorAll('[data-selectable="true"]').forEach((room) => {
   room.setAttribute("tabindex", "0");
   room.setAttribute("role", "button");

@@ -24,6 +24,7 @@ function Auth({ onAuth }) {
     finally { setBusy(false); }
   }
   return <div className="auth"><div className="auth-display"><AppDisplay/></div><form className="panel" onSubmit={submit}>
+    <img className="eseo-logo eseo-logo-auth" src="/eseo-logo.webp" alt="ESEO — Grande École d’Ingénieurs" />
     <span className="eyebrow">ESEO · MAQUETTE CONNECTÉE</span>
     <h1>Explorez le bâtiment.</h1><p>Du plan à la maquette, retrouvez chaque salle.</p>
     <label>Identifiant<input name="username" autoComplete="username" required minLength={3} /></label>
@@ -172,7 +173,7 @@ function Dashboard({ session, logout, onSelect, onMetric }) {
     <AppHeader section="temperatures" onSelect={onSelect} session={session} logout={logout}/>
     <section className="thermal-workspace">
       <div className="thermal-controls">
-        <label>Étage<select disabled={!canControl} value={floor} onChange={e=>changeView({floor:Number(e.target.value),roomId:null,playing:false})}>{plans.map(p=><option key={p.floor} value={p.floor}>Etage {p.floor}</option>)}</select></label>
+        <label>Étage<select disabled={!canControl} value={floor} onChange={e=>changeView({floor:Number(e.target.value),roomId:null,playing:false})}>{plans.map(p=><option key={p.floor} value={p.floor}>N{p.floor}</option>)}</select></label>
         <label>Journée<input type="date" value={day} disabled={!canControl} onChange={async e=>{
           const chosen=e.target.value;if(!chosen)return;
           changeView({day:chosen,minute:0,playing:false});setError('');setPredictionData(null);
@@ -183,11 +184,11 @@ function Dashboard({ session, logout, onSelect, onMetric }) {
         }}/></label>
         <label className="heat-switch"><input type="checkbox" disabled={!canControl} checked={heatmap} onChange={e=>changeView({heatmap:e.target.checked})}/> Heatmap</label>
         <label className="heat-switch"><input type="checkbox" disabled={!canControl} checked={interpolate} onChange={e=>changeView({interpolate:e.target.checked})}/> Combler les trous</label>
-        <div className="projection-state"><span className={`status-dot ${status?.available?'online':''}`}/>{floor!==3?'Etage 4 en consultation · projection Etage 3 uniquement':status?.available?(status.details?.mode==='manual'?'Projection manuelle':status.details?.cameraAvailable===false?'Caméra indisponible':!status.details?.automaticReady?'Calibration en cours':status.details?.visibleMarkers<4?'Repères masqués · pose conservée':'Projection automatique'):status?'Projecteur indisponible':'Connexion au projecteur…'}</div>
+        <div className="projection-state"><span className={`status-dot ${status?.available?'online':''}`}/>{floor!==3?'N4 en consultation · projection N3 uniquement':status?.available?(status.details?.mode==='manual'?'Projection manuelle':status.details?.cameraAvailable===false?'Caméra indisponible':!status.details?.automaticReady?'Calibration en cours':status.details?.visibleMarkers<4?'Repères masqués · pose conservée':'Projection automatique'):status?'Projecteur indisponible':'Connexion au projecteur…'}</div>
         <ProjectionCalibration disabled={!canControl} token={session.token} request={(path, body) => api(path, session.token, body)} onSuccess={() => sync.current.refresh()}/>
       </div>
       <div className="thermal-body">
-        <section className="plan-view"><div className="plan-heading"><h2>Plan Etage {floor}</h2><span>{dayLabel(day)} · {timeLabel(minute)}</span></div>
+        <section className="plan-view"><div className="plan-heading"><h2>Plan N{floor}</h2><span>{dayLabel(day)} · {timeLabel(minute)}</span></div>
           <div className="map">{plan&&<svg viewBox={plan.bounds.join(' ')} role="group" aria-label={`Heatmap des salles de N${floor}`}>
             {plan.rooms.map(room=>{
               const value=displaySeries?.[room.id]?.[bucket]??null;
@@ -205,7 +206,7 @@ function Dashboard({ session, logout, onSelect, onMetric }) {
         </section>
         <aside className="room-detail">
           <RoomPicker rooms={plan?.rooms || []} selected={selected} onSelect={choose} disabled={!plan||!canControl}/>
-          <div className="detail-heading"><span className="eyebrow">{selected?'SALLE SÉLECTIONNÉE':'VUE GLOBALE'}</span><h2>{selected?.name||`Etage ${floor}`}</h2><p>{selected?.code||`${overall.count}/${plan?.rooms.length||0} salles avec une température à cet horaire`}</p></div>
+          <div className="detail-heading"><span className="eyebrow">{selected?'SALLE SÉLECTIONNÉE':'VUE GLOBALE'}</span><h2>{selected?.name||`Étage N${floor}`}</h2><p>{selected?.code||`${overall.count}/${plan?.rooms.length||0} salles avec une température à cet horaire`}</p></div>
           <div className="temperature-current"><strong>{number(current)} <small>°C</small></strong><p>{selected?'Température':'Moyenne des salles disponibles'} · {timeLabel(minute)}<br/> {selected?(predictionFlags?.[selected.id]?.[bucket]?`Prédiction IA · ${predictionData.date}`:estimated?.[selected.id]?.[bucket]?"Interpolée · relevé manquant":current==null?"Sans mesure disponible":"Mesure historique réelle"): `${estimatedNow} valeurs complétées · ${predictionNow} prédictions IA · ${missingNow} sans valeur`}</p></div>
           <div className="temperature-stats"><div><span>Minimum {selected?'du jour':'à cet horaire'}</span><b>{number(stats.min)}°C</b></div><div><span>Moyenne {selected?'du jour':'à cet horaire'}</span><b>{number(stats.mean)}°C</b></div><div><span>Maximum {selected?'du jour':'à cet horaire'}</span><b>{number(stats.max)}°C</b></div></div>
           {selected?<><p className="detail-caption">Évolution de la salle · {dayLabel(day)}</p><DayChart values={roomValues} estimated={roomEstimated} minute={minute} label="Températures historiques et estimées de la salle"/><p>{`${288-gapCount} intervalles avec mesure historique · ${predictionFlags?.[selected.id]?.filter(Boolean).length||0} intervalles complétés par prédiction IA · ${filledCount} valeurs estimées/interpolées.`}</p><details><summary>Historique de la journée</summary><div className="history-table"><table><thead><tr><th>Horaire</th><th>Température / origine</th></tr></thead><tbody>{roomValues.map((value,i)=><tr key={i}><td>{timeLabel(i*5)}</td><td>{value==null?'Sans mesure':`${number(value)} °C · ${predictionFlags?.[selected.id]?.[i]?'Prédiction IA':estimated?.[selected.id]?.[i]?'Interpolée':'Mesurée'}`}</td></tr>)}</tbody></table></div></details><button className="secondary" onClick={()=>choose(null)}>Revenir à la vue globale</button></>:<><p className="detail-caption">Moyenne de l’étage sur la journée · {dayLabel(day)}</p><DayChart values={displayFloorSeries.values} estimated={displayFloorSeries.estimated} minute={minute} label="Température moyenne de l’étage pendant la journée"/><p className="detail-caption">{"Moyenne calculée à chaque horaire : les mesures historiques sont conservées et les prédictions IA ne complètent que les intervalles sans mesure."}</p></>}

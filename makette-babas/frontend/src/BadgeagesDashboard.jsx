@@ -103,7 +103,7 @@ export default function BadgeagesDashboard({ session, logout, onSelect, onMetric
       <div className="thermal-controls">
         <label>Étage
           <select disabled={!canControl||!ready} value={floor} onChange={event => changeView({floor:Number(event.target.value),roomId:null,playing:false,minute:0})}>
-            <option value={3}>Etage 3</option><option value={4}>Etage 4</option>
+            <option value={3}>N3</option><option value={4}>N4</option>
           </select>
         </label>
         <label>Journée
@@ -114,14 +114,14 @@ export default function BadgeagesDashboard({ session, logout, onSelect, onMetric
             }}/>
         </label>
         <label className="heat-switch"><input type="checkbox" checked={showRoomLabels} onChange={event => setShowRoomLabels(event.target.checked)}/> Code et nom des salles</label>
-        <div className="projection-state">{floor!==3?'Etage 4 en consultation · projection Etage 3 uniquement':projection?.available?'Projection des badgeages':projection?.projectionError||'Connexion au projecteur…'}</div>
+        <div className="projection-state">{floor!==3?'N4 en consultation · projection N3 uniquement':projection?.available?'Projection des badgeages':projection?.projectionError||'Connexion au projecteur…'}</div>
         <ProjectionCalibration disabled={!canControl} token={session.token}
           request={(path,body)=>api(path,session.token,body)} onSuccess={()=>sync.current.refresh()}/>
       </div>
       <div className="thermal-body">
         <section className="plan-view">
           <div className="plan-heading">
-            <h2>Plan Etage {floor}</h2><span>{day ? day.split('-').reverse().join('/') : '—'} · {hourLabel}</span>
+            <h2>Plan N{floor}</h2><span>{day ? day.split('-').reverse().join('/') : '—'} · {hourLabel}</span>
           </div>
           <div className="map">
             {plan && <svg viewBox={bounds.join(' ')} role="group" aria-label={`Badgeages des salles du niveau N${floor}`}>
@@ -195,7 +195,7 @@ export default function BadgeagesDashboard({ session, logout, onSelect, onMetric
         <input aria-label="Horaire de présence" type="range" min="0" max="23" step="1" value={hour} disabled={!currentFrame||!canControl} onChange={event=>chooseHour(event.target.value)}/>
         <div className="time-ticks">{['00:00','06:00','12:00','18:00','23:00'].map(value=><span key={value}>{value}</span>)}</div>
       </section>
-      <div className="workspace-note" aria-live="polite">{error&&<span className="error" role="alert">{error}</span>}<span>Comptage des badgeages, pas du nombre de personnes présentes. Le mode, la date, l’heure et la salle sont partagés avec les autres appareils et la projection Etage 3.</span></div>
+      <div className="workspace-note" aria-live="polite">{error&&<span className="error" role="alert">{error}</span>}<span>Comptage des badgeages, pas du nombre de personnes présentes. Le mode, la date, l’heure et la salle sont partagés avec les autres appareils et la projection N3.</span></div>
     </section>
   </main>;
 }
